@@ -95,8 +95,59 @@ class CoopDatabase:
                     INSERT INTO Users (username, password_hash, display_name, agency_name, phone, role)
                     VALUES (?, ?, ?, ?, ?, 'AGENT')
                     """,
-                    ("agent01", hash_password("1234"), "林專員（銀行房信貸）", "中區速貸顧問", "0912-345-678"),
+                    ("agent01", hash_password("1234"), "林專員（房信貸/整合）", "中區速貸顧問", "0912-345-678"),
                 )
+                conn.execute(
+                    """
+                    INSERT INTO Users (username, password_hash, display_name, agency_name, phone, role)
+                    VALUES (?, ?, ?, ?, ?, 'AGENT')
+                    """,
+                    ("agent02", hash_password("1234"), "張專員（二胎/企業週轉）", "南區金流協作", "0933-888-999"),
+                )
+
+            case_cnt = conn.execute("SELECT COUNT(*) AS c FROM CoopCases").fetchone()["c"]
+            if case_cnt == 0:
+                owner = conn.execute("SELECT user_id FROM Users WHERE username = 'agent01'").fetchone()
+                if owner:
+                    today_s = date.today().isoformat()
+                    conn.execute(
+                        """
+                        INSERT INTO CoopCases (
+                            case_no, client_alias, client_id_masked, client_phone_masked,
+                            loan_category, target_amount, monthly_income, unsecured_debt,
+                            risk_tag, income_proof_type, asset_note, condition_summary,
+                            coop_need_type, split_ratio, est_fee_rate_pct, follow_up_date,
+                            status, owner_user_id
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'OPEN', ?)
+                        """,
+                        (
+                            "CB-2612-001",
+                            "彰化自營商王先生",
+                            "N123***456",
+                            "0912-***-111",
+                            "BUSINESS_LOAN",
+                            1200000,
+                            95000,
+                            380000,
+                            "HIGH_DBR",
+                            "BANK_STATEMENT",
+                            "名下有 2021 年商用貨車一輛（已清償）",
+                            "公司營運擴充週轉需 120 萬，銀行無擔保負債比偏高，尋求有企業週轉或商用車融資通道的同業共同承作。",
+                            "CHANNEL_MATCH",
+                            0.50,
+                            8.0,
+                            today_s,
+                            owner["user_id"],
+                        ),
+                    )
+                    cid = conn.execute("SELECT last_insert_rowid() AS id").fetchone()["id"]
+                    conn.execute(
+                        """
+                        INSERT INTO CaseProgressLogs (case_id, action_type, old_status, new_status, note, operator_name)
+                        VALUES (?, 'CREATE', NULL, 'OPEN', '發布示範互助案件：自營商週轉與通道媒合', '林專員（房信貸/整合）')
+                        """,
+                        (cid,),
+                    )
 
     def write_audit(self, conn, operator_name: str, role: str, action_type: str, target_table: str, target_id: str, detail: dict = None):
         conn.execute(
@@ -142,12 +193,15 @@ class CoopService:
     def update_settings(self, payload: dict, operator_name: str) -> dict:
         platform_name = (payload.get("platform_name") or "").strip() or "金融代辦同業互助與案件協作系統"
         split_ratio = float(payload.get("default_split_ratio", 50)) / 100.0
+        default_fee_rate_pct = float(payload.get("default_fee_rate_pct", 8.0))
         demo_mode = 1 if int(payload.get("demo_mode", 1)) == 1 else 0
-        demo_max_cases = max(1, int(payload.get("demo_max_cases", 10)))
+        demo_max_cases = max(1, int(payload.get("demo_max_cases", 15)))
         max_upload_mb = max(1, min(50, int(payload.get("max_upload_mb", 10))))
 
         if not (0.0 <= split_ratio <= 1.0):
             raise AppError("預設拆帳比例須介於 0% ~ 100% 之間")
+        if default_fee_rate_pct < 0 or default_fee_rate_pct > 50:
+            raise AppError("預設服務費率須介於 0% ~ 50% 之間")
 
         with self.db.tx() as conn:
             conn.execute(
@@ -155,13 +209,14 @@ class CoopService:
                 UPDATE SystemSettings
                 SET platform_name = ?,
                     default_split_ratio = ?,
+                    default_fee_rate_pct = ?,
                     demo_mode = ?,
                     demo_max_cases = ?,
                     max_upload_mb = ?,
                     updated_at = datetime('now', 'localtime')
                 WHERE id = 1
                 """,
-                (platform_name, split_ratio, demo_mode, demo_max_cases, max_upload_mb),
+                (platform_name, split_ratio, default_fee_rate_pct, demo_mode, demo_max_cases, max_upload_mb),
             )
             self.db.write_audit(conn, operator_name, "BOSS", "UPDATE_SETTINGS", "SystemSettings", "1", payload)
             return dict(conn.execute("SELECT * FROM SystemSettings WHERE id = 1").fetchone())
@@ -184,6 +239,7 @@ class CoopService:
                 "username": user["username"],
                 "display_name": user["display_name"],
                 "agency_name": user["agency_name"],
+                "phone": user["phone"],
                 "role": user["role"],
             }
 
@@ -258,8 +314,9 @@ class CoopService:
             conn.execute("UPDATE Users SET is_active = ? WHERE user_id = ?", (1 if is_active else 0, user_id))
             self.db.write_audit(conn, operator_name, "BOSS", "TOGGLE_USER", "Users", str(user_id), {"is_active": is_active})
 
-    def get_dashboard(self, q: str = "", category: str = "ALL", status: str = "ALL") -> dict:
+    def get_dashboard(self, q: str = "", category: str = "ALL", status: str = "ALL", follow_filter: str = "ALL") -> dict:
         settings = self.get_settings()
+        today_str = date.today().isoformat()
         with self.db.tx() as conn:
             stats_row = conn.execute(
                 """
@@ -284,6 +341,7 @@ class CoopService:
                     owner.phone AS owner_phone,
                     partner.display_name AS partner_name,
                     partner.agency_name AS partner_agency,
+                    partner.phone AS partner_phone,
                     (SELECT COUNT(*) FROM CaseAttachments a WHERE a.case_id = c.case_id) AS file_count
                 FROM CoopCases c
                 JOIN Users owner ON c.owner_user_id = owner.user_id
@@ -297,13 +355,25 @@ class CoopService:
             if status and status != "ALL":
                 sql += " AND c.status = ?"
                 params.append(status)
+            if follow_filter == "DUE_TODAY":
+                sql += " AND c.follow_up_date = ? AND c.status NOT IN ('CLOSED', 'REJECTED')"
+                params.append(today_str)
+            elif follow_filter == "OVERDUE":
+                sql += " AND c.follow_up_date != '' AND c.follow_up_date < ? AND c.status NOT IN ('CLOSED', 'REJECTED')"
+                params.append(today_str)
             if q.strip():
                 kw = f"%{q.strip()}%"
-                sql += " AND (c.case_no LIKE ? OR c.client_alias LIKE ? OR c.condition_summary LIKE ? OR owner.display_name LIKE ? OR owner.agency_name LIKE ?)"
-                params.extend([kw, kw, kw, kw, kw])
+                sql += " AND (c.case_no LIKE ? OR c.client_alias LIKE ? OR c.condition_summary LIKE ? OR c.asset_note LIKE ? OR owner.display_name LIKE ? OR owner.agency_name LIKE ?)"
+                params.extend([kw, kw, kw, kw, kw, kw])
 
             sql += " ORDER BY c.updated_at DESC, c.case_id DESC"
-            cases = [dict(r) for r in conn.execute(sql, params).fetchall()]
+            cases = []
+            for r in conn.execute(sql, params).fetchall():
+                d = dict(r)
+                inc = int(d.get("monthly_income") or 0)
+                debt = int(d.get("unsecured_debt") or 0)
+                d["dbr_ratio"] = round((debt / inc), 1) if inc > 0 else 0.0
+                cases.append(d)
 
             total_cases = int(stats_row["total_cases"])
             max_cases = int(settings["demo_max_cases"])
@@ -337,10 +407,16 @@ class CoopService:
 
         loan_category = payload.get("loan_category") or "PERSONAL_CREDIT"
         coop_need_type = payload.get("coop_need_type") or "CHANNEL_MATCH"
+        risk_tag = payload.get("risk_tag") or "NORMAL"
+        if risk_tag not in ("NORMAL", "HIGH_DBR", "RECENT_INQUIRY", "THIN_FILE", "ALERT"):
+            risk_tag = "NORMAL"
+
         split_ratio = float(payload.get("split_ratio", settings["default_split_ratio"] * 100)) / 100.0
         if not (0.0 <= split_ratio <= 1.0):
             raise AppError("拆帳比例須介於 0% ~ 100%")
 
+        est_fee_rate_pct = float(payload.get("est_fee_rate_pct", settings["default_fee_rate_pct"]))
+        follow_up_date = (payload.get("follow_up_date") or "").strip() or date.today().isoformat()
         case_no = (payload.get("case_no") or "").strip() or f"CB{datetime.now().strftime('%m%d%H%M%S')}"
 
         with self.db.tx() as conn:
@@ -353,9 +429,11 @@ class CoopService:
                 """
                 INSERT INTO CoopCases (
                     case_no, client_alias, client_id_masked, client_phone_masked,
-                    loan_category, target_amount, monthly_income, credit_score_note,
-                    condition_summary, coop_need_type, split_ratio, status, owner_user_id
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'OPEN', ?)
+                    loan_category, target_amount, monthly_income, unsecured_debt,
+                    risk_tag, income_proof_type, asset_note, condition_summary,
+                    coop_need_type, split_ratio, est_fee_rate_pct, follow_up_date,
+                    status, owner_user_id
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'OPEN', ?)
                 """,
                 (
                     case_no,
@@ -364,11 +442,16 @@ class CoopService:
                     (payload.get("client_phone_masked") or "").strip(),
                     loan_category,
                     target_amount,
-                    int(payload.get("monthly_income") or 0),
-                    (payload.get("credit_score_note") or "").strip(),
+                    max(0, int(payload.get("monthly_income") or 0)),
+                    max(0, int(payload.get("unsecured_debt") or 0)),
+                    risk_tag,
+                    (payload.get("income_proof_type") or "PAYSLIP_BANK").strip(),
+                    (payload.get("asset_note") or "").strip(),
                     condition_summary,
                     coop_need_type,
                     split_ratio,
+                    est_fee_rate_pct,
+                    follow_up_date,
                     user["user_id"],
                 ),
             )
@@ -405,6 +488,11 @@ class CoopService:
             if not c:
                 raise AppError("找不到指定互助案件", 404)
 
+            c_dict = dict(c)
+            inc = int(c_dict.get("monthly_income") or 0)
+            debt = int(c_dict.get("unsecured_debt") or 0)
+            c_dict["dbr_ratio"] = round((debt / inc), 1) if inc > 0 else 0.0
+
             logs = [
                 dict(r)
                 for r in conn.execute(
@@ -419,7 +507,7 @@ class CoopService:
                     (case_id,),
                 ).fetchall()
             ]
-            return {"ok": True, "case": dict(c), "logs": logs, "attachments": files}
+            return {"ok": True, "case": c_dict, "logs": logs, "attachments": files}
 
     def accept_cooperation(self, case_id: int, version: int, note: str, user: dict) -> dict:
         with self.db.tx() as conn:
@@ -428,7 +516,7 @@ class CoopService:
                 raise AppError("找不到案件")
             if c["status"] != "OPEN":
                 raise AppError("此案件目前非「待媒合」狀態，無法重複接單")
-            if c["owner_user_id"] == user["user_id"]:
+            if c["owner_user_id"] == user["user_id"] and user["role"] != "BOSS":
                 raise AppError("不可承接自己發布的案件")
 
             cur = conn.execute(
@@ -485,6 +573,7 @@ class CoopService:
         version = int(payload["version"])
         new_status = payload["new_status"]
         note = (payload.get("note") or "").strip()
+        follow_up_date = (payload.get("follow_up_date") or "").strip()
         approved_amount = int(payload.get("approved_amount") or 0)
         fee_rate_pct = float(payload.get("fee_rate_pct") or 0)
 
@@ -499,29 +588,37 @@ class CoopService:
             if user["role"] != "BOSS" and user["user_id"] not in (c["owner_user_id"], c["partner_user_id"]):
                 raise AppError("僅原案主、協作方或管理主管可更新此案件進度", 403)
 
-            comm_total = 0
+            comm_total = int(c["settled_commission"] or 0)
             owner_share = 0
             partner_share = 0
             action_type = "UPDATE_STATUS"
+            final_approved_amt = approved_amount if approved_amount > 0 else int(c["approved_amount"] or 0)
 
-            if new_status == "CLOSED" and approved_amount > 0:
-                prev = self.preview_settlement(case_id, approved_amount, fee_rate_pct)
+            if new_status == "CLOSED":
+                if final_approved_amt <= 0:
+                    raise AppError("結案分潤須填寫大於 0 的實際核貸撥款金額")
+                prev = self.preview_settlement(case_id, final_approved_amt, fee_rate_pct)
                 comm_total = prev["commission_total"]
                 owner_share = prev["owner_share"]
                 partner_share = prev["partner_share"]
                 action_type = "SETTLE_COMMISSION"
                 if not note:
-                    note = f"核貸 ${approved_amount:,} 元，總服務費 ${comm_total:,} 元（原案主 ${owner_share:,} / 協作方 ${partner_share:,}）"
+                    note = f"核貸 ${final_approved_amt:,} 元，總服務費 ${comm_total:,} 元（原案主 ${owner_share:,} / 協作方 ${partner_share:,}）"
+
+            next_follow = follow_up_date if follow_up_date else c["follow_up_date"]
 
             cur = conn.execute(
                 """
                 UPDATE CoopCases
                 SET status = ?,
+                    follow_up_date = ?,
+                    approved_amount = ?,
+                    settled_commission = ?,
                     version = version + 1,
                     updated_at = datetime('now', 'localtime')
                 WHERE case_id = ? AND version = ?
                 """,
-                (new_status, case_id, version),
+                (new_status, next_follow, final_approved_amt, comm_total, case_id, version),
             )
             if cur.rowcount == 0:
                 raise AppError("案件資料已被其他人更新，請重新整理後再操作")
@@ -538,7 +635,7 @@ class CoopService:
                     action_type,
                     c["status"],
                     new_status,
-                    approved_amount,
+                    final_approved_amt,
                     comm_total,
                     owner_share,
                     partner_share,
@@ -627,8 +724,13 @@ class CoopService:
                     c.loan_category AS 貸款產品別,
                     c.target_amount AS 需求金額,
                     c.monthly_income AS 月收入,
+                    c.unsecured_debt AS 無擔保負債,
+                    c.risk_tag AS 徵信標籤,
+                    c.follow_up_date AS 跟進日期,
                     c.coop_need_type AS 協作模式,
                     ROUND(c.split_ratio * 100, 1) AS 原案主拆帳比,
+                    c.approved_amount AS 核貸金額,
+                    c.settled_commission AS 結算佣金,
                     c.status AS 案件狀態,
                     owner.display_name AS 原案主專員,
                     owner.agency_name AS 原案主單位,
@@ -644,11 +746,15 @@ class CoopService:
 
         out = io.StringIO()
         writer = csv.writer(out)
-        headers = ["案件編號", "建立時間", "客戶代稱", "貸款產品別", "需求金額", "月收入", "協作模式", "原案主拆帳比", "案件狀態", "原案主專員", "原案主單位", "協作同業", "客戶狀況摘要"]
+        headers = [
+            "案件編號", "建立時間", "客戶代稱", "貸款產品別", "需求金額", "月收入",
+            "無擔保負債", "徵信標籤", "跟進日期", "協作模式", "原案主拆帳比",
+            "核貸金額", "結算佣金", "案件狀態", "原案主專員", "原案主單位", "協作同業", "客戶狀況摘要"
+        ]
         writer.writerow(headers)
         for r in rows:
             writer.writerow([r[h] if r[h] is not None else "" for h in headers])
-        return ("\ufeff" + out.getvalue()).encode("utf-8")
+        return ("﻿" + out.getvalue()).encode("utf-8")
 
     def create_backup(self, operator_name: str) -> dict:
         stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -772,8 +878,16 @@ class CoopHTTPHandler(BaseHTTPRequestHandler):
                     q=qs.get("q", [""])[0],
                     category=qs.get("category", ["ALL"])[0],
                     status=qs.get("status", ["ALL"])[0],
+                    follow_filter=qs.get("follow", ["ALL"])[0],
                 )
-                data["user"] = {"user_id": user["user_id"], "username": user["username"], "display_name": user["display_name"], "agency_name": user["agency_name"], "role": user["role"]}
+                data["user"] = {
+                    "user_id": user["user_id"],
+                    "username": user["username"],
+                    "display_name": user["display_name"],
+                    "agency_name": user["agency_name"],
+                    "phone": user["phone"],
+                    "role": user["role"],
+                }
                 self._send_json(data)
             elif parsed.path == "/api/case_detail":
                 cid = int(qs.get("case_id", ["0"])[0])

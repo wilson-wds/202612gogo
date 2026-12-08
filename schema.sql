@@ -4,14 +4,15 @@ CREATE TABLE IF NOT EXISTS SystemSettings (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     platform_name TEXT NOT NULL DEFAULT '金融代辦同業互助與案件協作系統',
     default_split_ratio REAL NOT NULL DEFAULT 0.50,
+    default_fee_rate_pct REAL NOT NULL DEFAULT 8.0,
     demo_mode INTEGER NOT NULL DEFAULT 1,
-    demo_max_cases INTEGER NOT NULL DEFAULT 10,
+    demo_max_cases INTEGER NOT NULL DEFAULT 15,
     max_upload_mb INTEGER NOT NULL DEFAULT 10,
     updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
-INSERT OR IGNORE INTO SystemSettings (id, platform_name, default_split_ratio, demo_mode, demo_max_cases, max_upload_mb)
-VALUES (1, '金融代辦同業互助與案件協作系統', 0.50, 1, 10, 10);
+INSERT OR IGNORE INTO SystemSettings (id, platform_name, default_split_ratio, default_fee_rate_pct, demo_mode, demo_max_cases, max_upload_mb)
+VALUES (1, '金融代辦同業互助與案件協作系統', 0.50, 8.0, 1, 15, 10);
 
 CREATE TABLE IF NOT EXISTS Users (
     user_id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -51,11 +52,18 @@ CREATE TABLE IF NOT EXISTS CoopCases (
     loan_category TEXT NOT NULL CHECK (loan_category IN ('MORTGAGE', 'AUTO_LOAN', 'PERSONAL_CREDIT', 'BUSINESS_LOAN', 'DEBT_CONSOLIDATION', 'OTHER')),
     target_amount INTEGER NOT NULL CHECK (target_amount > 0),
     monthly_income INTEGER NOT NULL DEFAULT 0,
-    credit_score_note TEXT NOT NULL DEFAULT '',
+    unsecured_debt INTEGER NOT NULL DEFAULT 0,
+    risk_tag TEXT NOT NULL DEFAULT 'NORMAL' CHECK (risk_tag IN ('NORMAL', 'HIGH_DBR', 'RECENT_INQUIRY', 'THIN_FILE', 'ALERT')),
+    income_proof_type TEXT NOT NULL DEFAULT 'PAYSLIP_BANK',
+    asset_note TEXT NOT NULL DEFAULT '',
     condition_summary TEXT NOT NULL,
     coop_need_type TEXT NOT NULL CHECK (coop_need_type IN ('CHANNEL_MATCH', 'CASE_TRANSFER', 'JOINT_UNDERTAKE', 'RISK_CHECK')),
     split_ratio REAL NOT NULL DEFAULT 0.50,
+    est_fee_rate_pct REAL NOT NULL DEFAULT 8.0,
+    follow_up_date TEXT NOT NULL DEFAULT '',
     status TEXT NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN', 'IN_PROGRESS', 'APPROVED', 'CLOSED', 'REJECTED')),
+    approved_amount INTEGER NOT NULL DEFAULT 0,
+    settled_commission INTEGER NOT NULL DEFAULT 0,
     owner_user_id INTEGER NOT NULL,
     partner_user_id INTEGER,
     version INTEGER NOT NULL DEFAULT 1,
