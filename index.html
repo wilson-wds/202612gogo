@@ -683,20 +683,36 @@
     }
 
     async function doLogin() {
-      const username = document.getElementById("loginUsername").value.trim();
-      const password = document.getElementById("loginPassword").value;
-      const res = await fetch("/api/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username, password })
-      });
-      const data = await res.json();
-      if (!data.ok) { alert("登入失敗：" + data.error); return; }
-      authToken = data.user.token;
-      sessionStorage.setItem("coop_token", authToken);
-      currentUser = data.user;
-      document.getElementById("loginOverlay").style.display = "none";
-      loadDashboard();
+      try {
+        const username = document.getElementById("loginUsername").value.trim();
+        const password = document.getElementById("loginPassword").value;
+        document.getElementById("statusBanner").textContent = "正在驗證帳號並連線伺服器...";
+        const res = await fetch("/api/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username, password })
+        });
+        const rawText = await res.text();
+        let data = null;
+        try {
+          data = JSON.parse(rawText);
+        } catch (e) {
+          throw new Error(`伺服器回傳非 JSON 格式（狀態碼 ${res.status}），可能主機正在喚醒或部署中，請稍候 15 秒再試`);
+        }
+        if (!data.ok) {
+          document.getElementById("statusBanner").textContent = "登入失敗：" + (data.error || "帳號或密碼錯誤");
+          alert("登入失敗：" + (data.error || "帳號或密碼錯誤"));
+          return;
+        }
+        authToken = data.user.token;
+        sessionStorage.setItem("coop_token", authToken);
+        currentUser = data.user;
+        document.getElementById("loginOverlay").style.display = "none";
+        await loadDashboard();
+      } catch (err) {
+        document.getElementById("statusBanner").textContent = "連線異常：" + err.message;
+        alert("登入連線失敗：" + err.message);
+      }
     }
 
     async function doLogout() {
@@ -714,10 +730,8 @@
       document.getElementById("viewSettings").style.display = tab === "settings" ? "block" : "none";
       if (tab === "settings") {
         loadSettings();
-        if (currentUser && currentUser.role === "BOSS") {
-          loadUsers();
-          loadBackups();
-        }
+        loadUsers();
+        loadBackups();
       } else {
         loadDashboard();
       }
@@ -1104,48 +1118,63 @@
     }
 
     async function loadUsers() {
-      const res = await apiFetch("/api/users");
-      const data = await res.json();
-      if (!data.ok) return;
-      const tbody = document.getElementById("userTableBody");
-      tbody.innerHTML = "";
-      const roleMap = { BOSS: "管理主管", AGENT: "同業專員", AUDITOR: "稽核查帳" };
-      data.users.forEach(u => {
-        const activeStr = u.is_active === 1 ? "啟用中" : "已停用";
-        const nextVal = u.is_active === 1 ? 0 : 1;
-        tbody.innerHTML += `
-          <tr>
-            <td data-label="帳號"><strong>${u.username}</strong></td>
-            <td data-label="姓名">${u.display_name}</td>
-            <td data-label="單位">${u.agency_name}</td>
-            <td data-label="電話">${u.phone || "-"}</td>
-            <td data-label="角色">${roleMap[u.role] || u.role}</td>
-            <td data-label="狀態">${activeStr}</td>
-            <td data-label="操作"><button class="secondary small" type="button" onclick="toggleUser(${u.user_id}, ${nextVal})">${u.is_active === 1 ? "停用" : "啟用"}</button></td>
-          </tr>
-        `;
-      });
+      try {
+        const res = await apiFetch("/api/users");
+        const data = await res.json();
+        const tbody = document.getElementById("userTableBody");
+        if (!data.ok) {
+          if (tbody) tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; color:var(--danger);">${data.error || "無法載入帳號列表，請確認是否以主管帳號登入"}</td></tr>`;
+          return;
+        }
+        tbody.innerHTML = "";
+        const roleMap = { BOSS: "管理主管", AGENT: "同業專員", AUDITOR: "稽核查帳" };
+        data.users.forEach(u => {
+          const activeStr = u.is_active === 1 ? "啟用中" : "已停用";
+          const nextVal = u.is_active === 1 ? 0 : 1;
+          tbody.innerHTML += `
+            <tr>
+              <td data-label="帳號"><strong>${u.username}</strong></td>
+              <td data-label="姓名">${u.display_name}</td>
+              <td data-label="單位">${u.agency_name}</td>
+              <td data-label="電話">${u.phone || "-"}</td>
+              <td data-label="角色">${roleMap[u.role] || u.role}</td>
+              <td data-label="狀態">${activeStr}</td>
+              <td data-label="操作"><button class="secondary small" type="button" onclick="toggleUser(${u.user_id}, ${nextVal})">${u.is_active === 1 ? "停用" : "啟用"}</button></td>
+            </tr>
+          `;
+        });
+      } catch (err) {
+        alert("載入帳號列表發生錯誤：" + err.message);
+      }
     }
 
     async function createUser() {
-      const payload = {
-        username: document.getElementById("newUserLogin").value,
-        display_name: document.getElementById("newUserName").value,
-        agency_name: document.getElementById("newUserAgency").value,
-        phone: document.getElementById("newUserPhone").value,
-        password: document.getElementById("newUserPass").value,
-        role: document.getElementById("newUserRole").value
-      };
-      const res = await apiFetch("/api/users/create", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload)
-      });
-      const data = await res.json();
-      if (!data.ok) { alert("新增失敗：" + data.error); return; }
-      alert("同業帳號已建立！");
-      ["newUserLogin", "newUserName", "newUserAgency", "newUserPhone", "newUserPass"].forEach(id => document.getElementById(id).value = "");
-      loadUsers();
+      try {
+        const payload = {
+          username: document.getElementById("newUserLogin").value.trim(),
+          display_name: document.getElementById("newUserName").value.trim(),
+          agency_name: document.getElementById("newUserAgency").value.trim(),
+          phone: document.getElementById("newUserPhone").value.trim(),
+          password: document.getElementById("newUserPass").value,
+          role: document.getElementById("newUserRole").value
+        };
+        if (!payload.username || !payload.display_name || !payload.agency_name || !payload.password) {
+          alert("請填寫完整的登入帳號、專員姓名、所屬單位與初始密碼");
+          return;
+        }
+        const res = await apiFetch("/api/users/create", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!data.ok) { alert("新增失敗：" + (data.error || "請確認是否已登入主管帳號")); return; }
+        alert("同業帳號已建立：" + payload.username);
+        ["newUserLogin", "newUserName", "newUserAgency", "newUserPhone", "newUserPass"].forEach(id => document.getElementById(id).value = "");
+        await loadUsers();
+      } catch (err) {
+        alert("新增帳號發生錯誤：" + err.message);
+      }
     }
 
     async function toggleUser(uid, nextVal) {
