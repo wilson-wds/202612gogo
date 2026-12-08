@@ -562,7 +562,7 @@
       </div>
       <div class="modal-actions">
         <button type="button" class="secondary" onclick="closeModals()">取消</button>
-        <button type="button" onclick="submitNewCase()">確認發布案件</button>
+        <button type="button" id="btnSubmitNewCase" onclick="submitNewCase()">確認發布案件</button>
       </div>
     </div>
   </div>
@@ -999,33 +999,66 @@
     }
 
     async function submitNewCase() {
-      const payload = {
-        client_alias: document.getElementById("ncAlias").value.trim(),
-        loan_category: document.getElementById("ncCategory").value,
-        client_id_masked: document.getElementById("ncIdMask").value.trim(),
-        client_phone_masked: document.getElementById("ncPhoneMask").value.trim(),
-        target_amount: document.getElementById("ncAmount").value,
-        monthly_income: document.getElementById("ncIncome").value,
-        unsecured_debt: document.getElementById("ncDebt").value,
-        risk_tag: document.getElementById("ncRiskTag").value,
-        income_proof_type: document.getElementById("ncProofType").value,
-        asset_note: document.getElementById("ncAssetNote").value.trim(),
-        coop_need_type: document.getElementById("ncNeedType").value,
-        split_ratio: document.getElementById("ncSplit").value,
-        est_fee_rate_pct: document.getElementById("ncFeePct").value,
-        follow_up_date: document.getElementById("ncFollowDate").value,
-        condition_summary: document.getElementById("ncSummary").value.trim()
-      };
-      const res = await apiFetch("/api/cases/create", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload)
-      });
-      const data = await res.json();
-      if (!data.ok) { alert("發布失敗：" + data.error); return; }
-      closeModals();
-      loadDashboard();
-      openCaseDetail(data.data.case_id);
+      const btn = document.getElementById("btnSubmitNewCase");
+      try {
+        const payload = {
+          client_alias: document.getElementById("ncAlias").value.trim(),
+          loan_category: document.getElementById("ncCategory").value,
+          client_id_masked: document.getElementById("ncIdMask").value.trim(),
+          client_phone_masked: document.getElementById("ncPhoneMask").value.trim(),
+          target_amount: document.getElementById("ncAmount").value,
+          monthly_income: document.getElementById("ncIncome").value,
+          unsecured_debt: document.getElementById("ncDebt").value,
+          risk_tag: document.getElementById("ncRiskTag").value,
+          income_proof_type: document.getElementById("ncProofType").value,
+          asset_note: document.getElementById("ncAssetNote").value.trim(),
+          coop_need_type: document.getElementById("ncNeedType").value,
+          split_ratio: document.getElementById("ncSplit").value,
+          est_fee_rate_pct: document.getElementById("ncFeePct").value,
+          follow_up_date: document.getElementById("ncFollowDate").value,
+          condition_summary: document.getElementById("ncSummary").value.trim()
+        };
+        if (!payload.client_alias || !payload.condition_summary || Number(payload.target_amount) <= 0) {
+          alert("請填寫客戶代稱、客戶狀況詳細說明與大於 0 的目標需求金額");
+          return;
+        }
+        if (btn) {
+          btn.disabled = true;
+          btn.textContent = "發布送出中...";
+        }
+        const res = await apiFetch("/api/cases/create", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        const rawText = await res.text();
+        let data = null;
+        try {
+          data = JSON.parse(rawText);
+        } catch (e) {
+          throw new Error(`伺服器回應異常（狀態碼 ${res.status}），請稍候幾秒再試或確認登入尚未過期`);
+        }
+        if (!data.ok) {
+          if (res.status === 401) {
+            alert("登入憑證已過期（可能伺服器剛重啟），請重新登入後再發布！");
+            closeModals();
+            document.getElementById("loginOverlay").style.display = "flex";
+            return;
+          }
+          alert("發布失敗：" + (data.error || "請檢查欄位內容"));
+          return;
+        }
+        closeModals();
+        await loadDashboard();
+        await openCaseDetail(data.data.case_id);
+      } catch (err) {
+        alert("發布案件發生錯誤：" + err.message);
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = "確認發布案件";
+        }
+      }
     }
 
     async function openCaseDetail(caseId) {

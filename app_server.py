@@ -83,6 +83,23 @@ class CoopDatabase:
         sql = self.schema_path.read_text(encoding="utf-8")
         with self.tx() as conn:
             conn.executescript(sql)
+
+            # Ensure new columns exist if upgrading an older database file
+            cols = {r[1] for r in conn.execute("PRAGMA table_info(CoopCases)").fetchall()}
+            alter_stmts = [
+                ("unsecured_debt", "ALTER TABLE CoopCases ADD COLUMN unsecured_debt INTEGER NOT NULL DEFAULT 0"),
+                ("risk_tag", "ALTER TABLE CoopCases ADD COLUMN risk_tag TEXT NOT NULL DEFAULT 'NORMAL'"),
+                ("income_proof_type", "ALTER TABLE CoopCases ADD COLUMN income_proof_type TEXT NOT NULL DEFAULT 'PAYSLIP_BANK'"),
+                ("asset_note", "ALTER TABLE CoopCases ADD COLUMN asset_note TEXT NOT NULL DEFAULT ''"),
+                ("est_fee_rate_pct", "ALTER TABLE CoopCases ADD COLUMN est_fee_rate_pct REAL NOT NULL DEFAULT 8.0"),
+                ("follow_up_date", "ALTER TABLE CoopCases ADD COLUMN follow_up_date TEXT NOT NULL DEFAULT ''"),
+                ("approved_amount", "ALTER TABLE CoopCases ADD COLUMN approved_amount INTEGER NOT NULL DEFAULT 0"),
+                ("settled_commission", "ALTER TABLE CoopCases ADD COLUMN settled_commission INTEGER NOT NULL DEFAULT 0"),
+            ]
+            for col_name, stmt in alter_stmts:
+                if col_name not in cols:
+                    conn.execute(stmt)
+
             cnt = conn.execute("SELECT COUNT(*) AS c FROM Users").fetchone()["c"]
             if cnt == 0:
                 conn.execute(
