@@ -68,6 +68,8 @@ class CoopDatabase:
             conn = sqlite3.connect(str(self.db_path), timeout=15)
             conn.row_factory = sqlite3.Row
             conn.execute("PRAGMA foreign_keys = ON;")
+            conn.execute("PRAGMA journal_mode = WAL;")
+            conn.execute("PRAGMA synchronous = NORMAL;")
             try:
                 yield conn
                 conn.commit()
@@ -1002,6 +1004,10 @@ class CoopHTTPHandler(BaseHTTPRequestHandler):
                 self.send_header("Content-Length", str(len(html)))
                 self.end_headers()
                 self.wfile.write(html)
+                return
+
+            if parsed.path == "/api/health":
+                self._send_json({"ok": True, "status": "awake"})
                 return
 
             if parsed.path == "/api/visits":
