@@ -1,0 +1,1000 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>金融代辦同業互助與案件協作系統</title>
+  <style>
+    :root {
+      --primary: #1b365d;
+      --primary-dark: #102442;
+      --accent: #b8860b;
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --text: #1f2328;
+      --muted: #59636e;
+      --border: #d0d7de;
+      --danger: #cf222e;
+      --warning: #9a6700;
+      --success: #1a7f37;
+    }
+    * { box-sizing: border-box; font-family: "Microsoft JhengHei", sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); }
+    header {
+      background: var(--primary); color: #fff; padding: 14px 24px;
+      display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+    }
+    header h1 { margin: 0; font-size: 19px; letter-spacing: 0.5px; }
+    .user-bar { display: flex; align-items: center; gap: 10px; font-size: 13px; flex-wrap: wrap; }
+    .role-tag { background: rgba(255,255,255,0.18); padding: 3px 10px; border-radius: 999px; font-weight: bold; }
+    .visit-pill {
+      background: rgba(255,255,255,0.16); border: 1px solid rgba(255,255,255,0.35);
+      padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: bold; white-space: nowrap;
+    }
+    .container { max-width: 1240px; margin: 18px auto; padding: 0 18px; }
+    .tabs { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+    .tab-btn {
+      background: #fff; color: var(--primary); border: 1px solid var(--primary);
+      padding: 8px 18px; border-radius: 6px; font-weight: bold; cursor: pointer;
+    }
+    .tab-btn.active { background: var(--primary); color: #fff; }
+    .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 18px; }
+    .stat-card {
+      background: var(--card); border: 1px solid var(--border); border-left: 5px solid var(--primary);
+      border-radius: 6px; padding: 14px 18px;
+    }
+    .stat-card .label { font-size: 13px; color: var(--muted); }
+    .stat-card .value { font-size: 22px; font-weight: bold; margin-top: 6px; color: var(--primary); }
+    .toolbar {
+      display: flex; gap: 10px; margin-bottom: 16px; background: var(--card);
+      padding: 12px 14px; border-radius: 6px; border: 1px solid var(--border); flex-wrap: wrap; align-items: center;
+    }
+    .panel-card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 6px; padding: 20px; margin-bottom: 18px;
+    }
+    input, select, textarea {
+      padding: 8px 12px; border: 1px solid var(--border); border-radius: 4px; font-size: 14px;
+      font-family: "Microsoft JhengHei", sans-serif;
+    }
+    textarea { resize: vertical; min-height: 76px; }
+    .toolbar input.grow { flex: 1; min-width: 210px; }
+    button {
+      background: var(--primary); color: #fff; border: none; border-radius: 4px;
+      padding: 8px 14px; font-size: 14px; font-weight: bold; cursor: pointer;
+    }
+    button:hover { background: var(--primary-dark); }
+    button.secondary { background: #fff; color: var(--primary); border: 1px solid var(--primary); }
+    button.gold { background: var(--accent); color: #fff; }
+    button.small { padding: 5px 10px; font-size: 12px; }
+    table {
+      width: 100%; border-collapse: collapse; background: var(--card);
+      border: 1px solid var(--border); border-radius: 6px; overflow: hidden;
+    }
+    th, td { padding: 11px 13px; border-bottom: 1px solid var(--border); text-align: left; font-size: 14px; vertical-align: top; }
+    th { background: #eaeff5; color: var(--primary-dark); }
+    .badge { padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: bold; display: inline-block; }
+    .badge-OPEN { background: #fff8c5; color: var(--warning); }
+    .badge-IN_PROGRESS { background: #ddf4ff; color: #0969da; }
+    .badge-APPROVED, .badge-CLOSED { background: #dafbe1; color: var(--success); }
+    .badge-REJECTED { background: #ffebe9; color: var(--danger); }
+    .modal-backdrop {
+      display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.48);
+      align-items: center; justify-content: center; z-index: 100;
+    }
+    .modal {
+      background: #fff; width: 780px; max-width: 96vw; max-height: 92vh; overflow-y: auto;
+      border-radius: 8px; border-top: 6px solid var(--primary); padding: 22px;
+    }
+    .modal h2 { margin-top: 0; font-size: 18px; color: var(--primary); }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .form-group { display: flex; flex-direction: column; gap: 4px; }
+    .form-group.full { grid-column: 1 / -1; }
+    .form-group label { font-size: 13px; font-weight: bold; }
+    .preview-box {
+      background: #f6f8fa; border: 1px solid var(--border); border-radius: 6px;
+      padding: 14px; margin-top: 10px; line-height: 1.75; font-size: 14px;
+    }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
+    .login-overlay {
+      position: fixed; inset: 0; background: #102442; display: flex;
+      align-items: center; justify-content: center; z-index: 200;
+    }
+    .login-card {
+      background: #fff; width: 410px; max-width: 92vw; border-radius: 8px;
+      border-top: 6px solid var(--accent); padding: 26px;
+    }
+    .slip-box { border: 2px solid #222; padding: 16px; margin-bottom: 14px; background: #fff; }
+    .slip-head { display: flex; justify-content: space-between; border-bottom: 1px solid #222; padding-bottom: 8px; margin-bottom: 10px; font-weight: bold; }
+    @media print {
+      body * { visibility: hidden; }
+      #printArea, #printArea * { visibility: visible; }
+      #printArea { position: fixed; left: 0; top: 0; width: 100%; padding: 12px; }
+      .no-print { display: none !important; }
+    }
+    @media (max-width: 768px) {
+      header { padding: 12px 14px; flex-direction: column; align-items: flex-start; gap: 8px; }
+      header h1 { font-size: 17px; }
+      .user-bar { width: 100%; justify-content: space-between; font-size: 12px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.2); }
+      .container { margin: 12px auto; padding: 0 12px; }
+      .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+      .tab-btn { padding: 10px 8px; font-size: 13px; text-align: center; }
+      .stats-grid { grid-template-columns: 1fr 1fr; gap: 10px; }
+      .toolbar { flex-direction: column; align-items: stretch; }
+      .toolbar input, .toolbar select, .toolbar button { width: 100%; min-height: 40px; font-size: 15px; }
+      .form-grid { grid-template-columns: 1fr; }
+      .modal { padding: 16px; }
+      .modal-actions { flex-direction: column-reverse; }
+      .modal-actions button { width: 100%; min-height: 42px; }
+      table, thead, tbody, th, td, tr { display: block; }
+      thead { display: none; }
+      table { background: transparent; border: none; }
+      tbody tr {
+        background: var(--card); border: 1px solid var(--border); border-left: 4px solid var(--primary);
+        border-radius: 8px; margin-bottom: 12px; padding: 10px 12px;
+      }
+      tbody td {
+        display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;
+        padding: 7px 0; border-bottom: 1px dashed #e5e7eb; font-size: 13.5px; text-align: right;
+      }
+      tbody td:last-child { border-bottom: none; padding-top: 10px; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+      tbody td::before {
+        content: attr(data-label); font-weight: bold; color: var(--muted); text-align: left; flex-shrink: 0; min-width: 84px;
+      }
+      tbody td[colspan] { display: block; text-align: center; }
+      tbody td[colspan]::before { content: none; }
+      tbody td:last-child button { flex: 1; min-height: 38px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="login-overlay" id="loginOverlay">
+    <div class="login-card">
+      <h2 style="margin:0 0 6px; color:var(--primary);">金融代辦同業互助登入</h2>
+      <div style="font-size:12px; color:var(--muted); margin-bottom:14px;" id="statusBanner">系統狀態載入中...</div>
+      <div class="form-grid" style="grid-template-columns:1fr;">
+        <div class="form-group">
+          <label>同業帳號</label>
+          <input id="loginUsername" value="admin" />
+        </div>
+        <div class="form-group">
+          <label>登入密碼</label>
+          <input type="password" id="loginPassword" value="1234" onkeydown="if(event.key==='Enter') doLogin()" />
+        </div>
+      </div>
+      <div style="margin-top:16px;">
+        <button onclick="doLogin()" style="width:100%; padding:10px;">登入協作平台</button>
+      </div>
+      <small style="display:block; margin-top:12px; color:var(--muted);">
+        測試主管：admin / 1234 ｜ 測試同業專員：agent01 / 1234
+      </small>
+    </div>
+  </div>
+
+  <header>
+    <h1 id="headerTitle">金融代辦同業互助與案件協作系統</h1>
+    <div class="user-bar">
+      <span class="visit-pill" id="visitorBadge">累積拜訪：750 人</span>
+      <span><strong id="currentUserName">-</strong>（<span id="currentUserAgency">-</span>）</span>
+      <span class="role-tag" id="currentUserRole">-</span>
+      <button class="secondary small" onclick="doLogout()">登出</button>
+    </div>
+  </header>
+
+  <div id="demoBar" style="background:#fff8c5; color:#664d03; border-bottom:1px solid #fae17d; padding:8px 20px; font-size:13px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+    <div>
+      <strong>【同業協作體驗版】</strong> 客戶敏感證號建議遮罩（如 A123***789）再上傳附件；體驗上限：<span id="demoQuotaText">0 / 10 件</span>
+    </div>
+    <button class="secondary small boss-only" onclick="resetDemo()">清空重設體驗案件（主管）</button>
+  </div>
+
+  <div class="container">
+    <div class="tabs">
+      <button class="tab-btn active" id="tabBoard" onclick="switchTab('board')">同業互助案件池</button>
+      <button class="tab-btn" id="tabSettings" onclick="switchTab('settings')">規則、帳號與備份</button>
+    </div>
+
+    <div class="stats-grid">
+      <div class="stat-card"><div class="label">待媒合互助案件</div><div class="value" id="statOpen">0 件</div></div>
+      <div class="stat-card"><div class="label">協作送件進行中</div><div class="value" id="statActive">0 件</div></div>
+      <div class="stat-card"><div class="label">案件需求總額度</div><div class="value" id="statDemand">$0</div></div>
+      <div class="stat-card"><div class="label">已結算累積佣金</div><div class="value" id="statComm">$0</div></div>
+    </div>
+
+    <div id="viewBoard">
+      <div class="toolbar">
+        <input class="grow" id="searchInput" placeholder="搜尋案號、客戶代稱、客戶狀況關鍵字、原案主單位..." onkeyup="loadDashboard()" />
+        <select id="categoryFilter" onchange="loadDashboard()">
+          <option value="ALL">全部貸款產品</option>
+          <option value="MORTGAGE">房屋土地一二胎</option>
+          <option value="AUTO_LOAN">汽車／機車融資</option>
+          <option value="PERSONAL_CREDIT">銀行／民間信貸</option>
+          <option value="BUSINESS_LOAN">企業週轉／票貼</option>
+          <option value="DEBT_CONSOLIDATION">債務整合／協商</option>
+          <option value="OTHER">其他專案</option>
+        </select>
+        <select id="statusFilter" onchange="loadDashboard()">
+          <option value="ALL">全部進度狀態</option>
+          <option value="OPEN">待媒合（尋求通道）</option>
+          <option value="IN_PROGRESS">協作送件中</option>
+          <option value="APPROVED">已核准待撥</option>
+          <option value="CLOSED">已撥款結案</option>
+          <option value="REJECTED">婉拒／退件</option>
+        </select>
+        <button class="secondary" onclick="exportCSV()">匯出案件清冊 (CSV)</button>
+        <button class="write-only" onclick="openNewCaseModal()">+ 發布互助案件</button>
+      </div>
+
+      <table>
+        <thead>
+          <tr>
+            <th>狀態</th>
+            <th>案號 / 產品別</th>
+            <th>客戶代稱 / 需求額度</th>
+            <th>客戶狀況與條件摘要</th>
+            <th>協作模式 / 拆帳</th>
+            <th>原案主 / 協作方</th>
+            <th>附件數</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody id="caseTableBody"></tbody>
+      </table>
+    </div>
+
+    <div id="viewSettings" style="display:none;">
+      <div class="panel-card">
+        <h2 style="margin-top:0; color:var(--primary); font-size:17px;">平台參數與拆帳規範設定</h2>
+        <div class="form-grid">
+          <div class="form-group full"><label>平台顯示名稱</label><input id="setPlatformName" /></div>
+          <div class="form-group"><label>預設原案主拆帳比例 (%)</label><input type="number" id="setSplitRatio" /></div>
+          <div class="form-group"><label>單一附件上傳大小上限 (MB)</label><input type="number" id="setMaxUploadMb" /></div>
+          <div class="form-group">
+            <label>體驗版上限模式</label>
+            <select id="setDemoMode">
+              <option value="1">啟用筆數上限限制</option>
+              <option value="0">無限制正式模式</option>
+            </select>
+          </div>
+          <div class="form-group"><label>體驗版最大案件數</label><input type="number" id="setDemoMaxCases" /></div>
+        </div>
+        <div class="modal-actions">
+          <button class="boss-only" onclick="saveSettings()">儲存設定（僅主管）</button>
+        </div>
+      </div>
+
+      <div class="panel-card boss-only">
+        <h2 style="margin-top:0; color:var(--primary); font-size:17px;">同業專員帳號與權限管理（僅主管）</h2>
+        <div class="form-grid" style="margin-bottom:12px;">
+          <div class="form-group"><label>登入帳號 *</label><input id="newUserLogin" placeholder="例：agent02" /></div>
+          <div class="form-group"><label>專員姓名與專長 *</label><input id="newUserName" placeholder="例：王專員（二胎/企業貸）" /></div>
+          <div class="form-group"><label>所屬單位名稱 *</label><input id="newUserAgency" placeholder="例：北區金控協作" /></div>
+          <div class="form-group"><label>聯絡電話</label><input id="newUserPhone" placeholder="例：0922-111-222" /></div>
+          <div class="form-group"><label>初始密碼 *</label><input type="password" id="newUserPass" placeholder="至少 4 碼" /></div>
+          <div class="form-group">
+            <label>角色權限</label>
+            <select id="newUserRole">
+              <option value="AGENT">同業專員（可發案/接案/傳檔/結算）</option>
+              <option value="AUDITOR">稽核查帳（僅檢視/匯出）</option>
+              <option value="BOSS">管理主管（完整權限）</option>
+            </select>
+          </div>
+        </div>
+        <div style="text-align:right; margin-bottom:14px;">
+          <button onclick="createUser()">+ 新增同業帳號</button>
+        </div>
+        <table>
+          <thead>
+            <tr><th>帳號</th><th>姓名</th><th>單位</th><th>電話</th><th>角色</th><th>狀態</th><th>操作</th></tr>
+          </thead>
+          <tbody id="userTableBody"></tbody>
+        </table>
+      </div>
+
+      <div class="panel-card boss-only">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; flex-wrap:wrap; gap:8px;">
+          <div>
+            <h2 style="margin:0; color:var(--primary); font-size:17px;">資料庫快照備份（僅主管）</h2>
+            <small style="color:var(--muted);">備份檔儲存於主機 backups 目錄</small>
+          </div>
+          <button onclick="runBackup()">立即建立備份</button>
+        </div>
+        <table>
+          <thead>
+            <tr><th>備份檔名</th><th>大小</th><th>建立時間</th></tr>
+          </thead>
+          <tbody id="backupTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- 發布互助案件彈窗 -->
+  <div class="modal-backdrop" id="newCaseModal">
+    <div class="modal">
+      <h2>發布同業互助案件</h2>
+      <div class="form-grid">
+        <div class="form-group"><label>客戶代稱（建議去識別化）*</label><input id="ncAlias" placeholder="例：台中陳先生（自營商）" /></div>
+        <div class="form-group">
+          <label>貸款產品類別 *</label>
+          <select id="ncCategory">
+            <option value="MORTGAGE">房屋土地一二胎</option>
+            <option value="AUTO_LOAN">汽車／機車融資</option>
+            <option value="PERSONAL_CREDIT">銀行／民間信貸</option>
+            <option value="BUSINESS_LOAN">企業週轉／票貼</option>
+            <option value="DEBT_CONSOLIDATION">債務整合／協商</option>
+            <option value="OTHER">其他專案</option>
+          </select>
+        </div>
+        <div class="form-group"><label>遮罩身分證／統編（選填）</label><input id="ncIdMask" placeholder="例：B123***890" /></div>
+        <div class="form-group"><label>遮罩聯絡電話（選填）</label><input id="ncPhoneMask" placeholder="例：0912-***-678" /></div>
+        <div class="form-group"><label>目標需求金額 (元) *</label><input type="number" id="ncAmount" value="500000" /></div>
+        <div class="form-group"><label>客戶月收入概估 (元)</label><input type="number" id="ncIncome" value="65000" /></div>
+        <div class="form-group">
+          <label>尋求協作模式 *</label>
+          <select id="ncNeedType">
+            <option value="CHANNEL_MATCH">尋求送件通道（原案主對客）</option>
+            <option value="CASE_TRANSFER">直接轉介案件（協作方接手）</option>
+            <option value="JOINT_UNDERTAKE">共同承作／補充財力</option>
+            <option value="RISK_CHECK">同業徵信與估價諮詢</option>
+          </select>
+        </div>
+        <div class="form-group"><label>原案主分潤比例 (%)</label><input type="number" id="ncSplit" value="50" /></div>
+        <div class="form-group full"><label>聯徵／負債比／擔保品條件</label><input id="ncCreditNote" placeholder="例：信用卡無遲繳、負債比約 14 倍、名下有 2019 年國產車無貸" /></div>
+        <div class="form-group full"><label>客戶狀況詳細說明 *</label><textarea id="ncSummary" placeholder="說明資金用途、急迫性、目前卡關原因與希望協作條件..."></textarea></div>
+      </div>
+      <div class="modal-actions">
+        <button class="secondary" onclick="closeModals()">取消</button>
+        <button onclick="submitNewCase()">確認發布案件</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 案件詳情、附件上傳、進度與拆帳試算彈窗 -->
+  <div class="modal-backdrop" id="detailModal">
+    <div class="modal">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+        <h2 style="margin:0;">案件協作與客戶資料：<span id="dtCaseNo"></span></h2>
+        <button class="secondary small" onclick="openPrintSlip()">列印同業協作確認單</button>
+      </div>
+      <div class="preview-box" id="dtInfoBox"></div>
+
+      <!-- 接單媒合區（僅待媒合且非原案主顯示） -->
+      <div id="acceptBox" class="preview-box" style="display:none; background:#eef6ff; border-color:#9ec5fe;">
+        <strong>此案件正在尋求同業通道／協作夥伴：</strong>
+        <div style="display:flex; gap:8px; margin-top:8px; flex-wrap:wrap;">
+          <input id="acceptNote" style="flex:1; min-width:200px;" placeholder="填寫可配合方案或聯絡方式（例：我有銀行專案可過件，已加 LINE）" />
+          <button class="gold" onclick="acceptCase()">立即承接協作</button>
+        </div>
+      </div>
+
+      <!-- 客戶資料檔案上傳區 -->
+      <div class="panel-card write-only" style="margin-top:14px; padding:14px;">
+        <h3 style="margin:0 0 10px; font-size:15px; color:var(--primary);">上傳客戶資料／徵信與財力檔案</h3>
+        <div class="form-grid">
+          <div class="form-group">
+            <label>文件類型</label>
+            <select id="upDocType">
+              <option value="JCIC_REPORT">聯徵報告（去識別化）</option>
+              <option value="INCOME_PROOF">薪轉存摺／扣繳憑單</option>
+              <option value="PROPERTY_DOC">房屋謄本／行照／資產證明</option>
+              <option value="ID_MASKED">遮罩證件影本</option>
+              <option value="OTHER">其他補充說明檔</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>選擇檔案（PDF / 圖片 / Word / Excel）</label>
+            <input type="file" id="upFileInput" />
+          </div>
+          <div class="form-group full">
+            <label>檔案說明備註</label>
+            <input id="upRemark" placeholder="例：近六個月薪轉明細、已遮罩帳號後五碼" />
+          </div>
+        </div>
+        <div style="text-align:right; margin-top:10px;">
+          <button onclick="uploadCaseFile()">上傳附件</button>
+        </div>
+      </div>
+
+      <h3 style="margin:14px 0 8px; font-size:15px;">已上傳客戶資料檔案</h3>
+      <table>
+        <thead>
+          <tr><th>類型</th><th>檔案名稱</th><th>大小</th><th>備註 / 上傳者</th><th>下載</th></tr>
+        </thead>
+        <tbody id="dtFileBody"></tbody>
+      </table>
+
+      <!-- 進度更新與核貸拆帳試算 -->
+      <div class="panel-card write-only" style="margin-top:14px; padding:14px;">
+        <h3 style="margin:0 0 10px; font-size:15px; color:var(--primary);">更新案件進度與結算拆帳試算</h3>
+        <div class="form-grid">
+          <div class="form-group">
+            <label>變更案件狀態</label>
+            <select id="upStatus" onchange="toggleSettleInputs()">
+              <option value="IN_PROGRESS">協作送件中</option>
+              <option value="APPROVED">銀行／資方已核准</option>
+              <option value="CLOSED">已撥款並結算分潤</option>
+              <option value="REJECTED">婉拒／退件結案</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>進度回報備註</label>
+            <input id="upProgressNote" placeholder="例：已送件審核中，預計週五照會" />
+          </div>
+          <div class="form-group settle-field" style="display:none;">
+            <label>實際核貸撥款金額 (元)</label>
+            <input type="number" id="upApprovedAmt" value="500000" oninput="previewCommission()" />
+          </div>
+          <div class="form-group settle-field" style="display:none;">
+            <label>總服務費／佣金費率 (%)</label>
+            <input type="number" step="0.5" id="upFeeRate" value="6" oninput="previewCommission()" />
+          </div>
+        </div>
+        <div class="preview-box settle-field" id="settlePreviewBox" style="display:none; margin-top:10px;"></div>
+        <div style="text-align:right; margin-top:10px;">
+          <button onclick="submitProgressUpdate()">儲存進度／確認結算</button>
+        </div>
+      </div>
+
+      <h3 style="margin:14px 0 8px; font-size:15px;">協作與進度歷程紀錄</h3>
+      <table>
+        <thead>
+          <tr><th>時間</th><th>操作項目</th><th>進度與拆帳明細</th><th>操作人員</th></tr>
+        </thead>
+        <tbody id="dtLogBody"></tbody>
+      </table>
+
+      <div class="modal-actions">
+        <button class="secondary" onclick="closeModals()">關閉視窗</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 雙聯協作確認單列印彈窗 -->
+  <div class="modal-backdrop" id="printModal">
+    <div class="modal">
+      <div id="printArea"></div>
+      <div class="modal-actions no-print">
+        <button class="secondary" onclick="document.getElementById('printModal').style.display='none'">關閉</button>
+        <button onclick="window.print()">列印協作單 / 存 PDF</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let authToken = sessionStorage.getItem("coop_token") || "";
+    let currentUser = null;
+    let activeCaseDetail = null;
+    let cachedSettings = null;
+
+    const CAT_MAP = {
+      MORTGAGE: "房屋土地一二胎",
+      AUTO_LOAN: "汽車／機車融資",
+      PERSONAL_CREDIT: "銀行／民間信貸",
+      BUSINESS_LOAN: "企業週轉／票貼",
+      DEBT_CONSOLIDATION: "債務整合／協商",
+      OTHER: "其他專案"
+    };
+    const NEED_MAP = {
+      CHANNEL_MATCH: "尋求送件通道",
+      CASE_TRANSFER: "直接轉介案件",
+      JOINT_UNDERTAKE: "共同承作",
+      RISK_CHECK: "徵信估價諮詢"
+    };
+    const STATUS_MAP = {
+      OPEN: "待媒合",
+      IN_PROGRESS: "協作送件中",
+      APPROVED: "已核准待撥",
+      CLOSED: "已撥款結案",
+      REJECTED: "婉拒／退件"
+    };
+    const DOC_MAP = {
+      JCIC_REPORT: "聯徵報告",
+      INCOME_PROOF: "財力／薪轉證明",
+      PROPERTY_DOC: "擔保品／資產文件",
+      ID_MASKED: "遮罩證件",
+      OTHER: "其他附件"
+    };
+
+    function apiFetch(url, options = {}) {
+      const headers = Object.assign({}, options.headers || {});
+      if (authToken) headers["Authorization"] = `Bearer ${authToken}`;
+      return fetch(url, Object.assign({}, options, { headers }));
+    }
+
+    function updateVisitorBadge(total) {
+      const el = document.getElementById("visitorBadge");
+      if (el && typeof total === "number") {
+        el.textContent = `累積拜訪：${total.toLocaleString()} 人`;
+      }
+    }
+
+    async function syncVisits(inc = false) {
+      try {
+        const res = await fetch(`/api/visits?inc=${inc ? "1" : "0"}`);
+        const data = await res.json();
+        if (data.ok) updateVisitorBadge(data.total_visits);
+      } catch (e) {}
+    }
+
+    function applyPermissions(role) {
+      const canWrite = (role === "BOSS" || role === "AGENT");
+      const isBoss = (role === "BOSS");
+      document.querySelectorAll(".write-only").forEach(el => el.style.display = canWrite ? "" : "none");
+      document.querySelectorAll(".boss-only").forEach(el => el.style.display = isBoss ? "" : "none");
+    }
+
+    async function checkStatus() {
+      try {
+        const res = await fetch("/api/status");
+        const data = await res.json();
+        if (data.ok) {
+          updateVisitorBadge(data.visit_stats.total_visits);
+          document.getElementById("statusBanner").textContent =
+            `平台就緒｜預設拆帳比例 ${(data.settings.default_split_ratio * 100).toFixed(0)}%`;
+        }
+      } catch (e) {
+        document.getElementById("statusBanner").textContent = "連線初始化中，請稍候...";
+      }
+    }
+
+    async function doLogin() {
+      const username = document.getElementById("loginUsername").value.trim();
+      const password = document.getElementById("loginPassword").value;
+      const res = await fetch("/api/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username, password })
+      });
+      const data = await res.json();
+      if (!data.ok) { alert("登入失敗：" + data.error); return; }
+      authToken = data.user.token;
+      sessionStorage.setItem("coop_token", authToken);
+      currentUser = data.user;
+      document.getElementById("loginOverlay").style.display = "none";
+      loadDashboard();
+    }
+
+    async function doLogout() {
+      await apiFetch("/api/logout", { method: "POST" });
+      authToken = "";
+      currentUser = null;
+      sessionStorage.removeItem("coop_token");
+      document.getElementById("loginOverlay").style.display = "flex";
+    }
+
+    function switchTab(tab) {
+      document.getElementById("tabBoard").classList.toggle("active", tab === "board");
+      document.getElementById("tabSettings").classList.toggle("active", tab === "settings");
+      document.getElementById("viewBoard").style.display = tab === "board" ? "block" : "none";
+      document.getElementById("viewSettings").style.display = tab === "settings" ? "block" : "none";
+      if (tab === "settings") {
+        loadSettings();
+        if (currentUser && currentUser.role === "BOSS") {
+          loadUsers();
+          loadBackups();
+        }
+      } else {
+        loadDashboard();
+      }
+    }
+
+    async function loadDashboard() {
+      const params = new URLSearchParams({
+        q: document.getElementById("searchInput").value || "",
+        category: document.getElementById("categoryFilter").value || "ALL",
+        status: document.getElementById("statusFilter").value || "ALL"
+      });
+      const res = await apiFetch(`/api/dashboard?${params.toString()}`);
+      if (res.status === 401) { document.getElementById("loginOverlay").style.display = "flex"; return; }
+      const data = await res.json();
+      if (!data.ok) return;
+
+      currentUser = data.user;
+      cachedSettings = data.settings;
+      document.getElementById("headerTitle").textContent = cachedSettings.platform_name;
+      document.title = cachedSettings.platform_name;
+      document.getElementById("currentUserName").textContent = currentUser.display_name;
+      document.getElementById("currentUserAgency").textContent = currentUser.agency_name;
+      const roleMap = { BOSS: "管理主管", AGENT: "同業專員", AUDITOR: "稽核查帳" };
+      document.getElementById("currentUserRole").textContent = roleMap[currentUser.role] || currentUser.role;
+      applyPermissions(currentUser.role);
+      updateVisitorBadge(data.visit_stats.total_visits);
+
+      if (data.demo_quota) {
+        document.getElementById("demoQuotaText").textContent =
+          `${data.demo_quota.used_cases} / ${data.demo_quota.max_cases} 件`;
+      }
+
+      document.getElementById("statOpen").textContent = `${data.stats.open_cases} 件`;
+      document.getElementById("statActive").textContent = `${data.stats.active_cases} 件`;
+      document.getElementById("statDemand").textContent = `$${data.stats.total_demand_amount.toLocaleString()}`;
+      document.getElementById("statComm").textContent = `$${data.stats.total_commission.toLocaleString()}`;
+
+      const tbody = document.getElementById("caseTableBody");
+      tbody.innerHTML = "";
+      if (data.cases.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; color:#666;">目前尚無符合條件的同業互助案件，可點上方「+ 發布互助案件」建立第一筆。</td></tr>`;
+        return;
+      }
+
+      data.cases.forEach(c => {
+        const splitPct = Math.round(c.split_ratio * 100);
+        const partnerText = c.partner_name ? `${c.partner_name}<br><small>${c.partner_agency}</small>` : `<span style="color:#888;">待媒合</span>`;
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td data-label="案件狀態"><span class="badge badge-${c.status}">${STATUS_MAP[c.status] || c.status}</span></td>
+          <td data-label="案號 / 產品"><strong>${c.case_no}</strong><br><small>${CAT_MAP[c.loan_category] || c.loan_category}</small></td>
+          <td data-label="客戶 / 額度"><strong>${c.client_alias}</strong><br><span style="color:var(--primary); font-weight:bold;">$${c.target_amount.toLocaleString()}</span></td>
+          <td data-label="狀況摘要">${c.condition_summary}<br><small style="color:#666;">${c.credit_score_note || ""}</small></td>
+          <td data-label="協作 / 拆帳">${NEED_MAP[c.coop_need_type] || c.coop_need_type}<br><small>案主 ${splitPct}% / 協作 ${100 - splitPct}%</small></td>
+          <td data-label="原案主 / 協作">${c.owner_name} (${c.owner_agency})<br>${partnerText}</td>
+          <td data-label="附件檔案"><strong>${c.file_count}</strong> 份</td>
+          <td data-label="操作"><button onclick="openCaseDetail(${c.case_id})">協作 / 傳檔</button></td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function openNewCaseModal() {
+      document.getElementById("ncAlias").value = "";
+      document.getElementById("ncIdMask").value = "";
+      document.getElementById("ncPhoneMask").value = "";
+      document.getElementById("ncCreditNote").value = "";
+      document.getElementById("ncSummary").value = "";
+      if (cachedSettings) {
+        document.getElementById("ncSplit").value = Math.round(cachedSettings.default_split_ratio * 100);
+      }
+      document.getElementById("newCaseModal").style.display = "flex";
+    }
+
+    async function submitNewCase() {
+      const payload = {
+        client_alias: document.getElementById("ncAlias").value.trim(),
+        loan_category: document.getElementById("ncCategory").value,
+        client_id_masked: document.getElementById("ncIdMask").value.trim(),
+        client_phone_masked: document.getElementById("ncPhoneMask").value.trim(),
+        target_amount: document.getElementById("ncAmount").value,
+        monthly_income: document.getElementById("ncIncome").value,
+        coop_need_type: document.getElementById("ncNeedType").value,
+        split_ratio: document.getElementById("ncSplit").value,
+        credit_score_note: document.getElementById("ncCreditNote").value.trim(),
+        condition_summary: document.getElementById("ncSummary").value.trim()
+      };
+      const res = await apiFetch("/api/cases/create", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (!data.ok) { alert("發布失敗：" + data.error); return; }
+      closeModals();
+      loadDashboard();
+      openCaseDetail(data.data.case_id);
+    }
+
+    async function openCaseDetail(caseId) {
+      const res = await apiFetch(`/api/case_detail?case_id=${caseId}`);
+      const data = await res.json();
+      if (!data.ok) { alert(data.error); return; }
+
+      activeCaseDetail = data.case;
+      const c = data.case;
+      const splitPct = Math.round(c.split_ratio * 100);
+      document.getElementById("dtCaseNo").textContent = `${c.case_no}（${STATUS_MAP[c.status]}）`;
+      document.getElementById("dtInfoBox").innerHTML = `
+        <div><strong>客戶代稱：</strong>${c.client_alias}　<strong>遮罩證號：</strong>${c.client_id_masked || "-"}　<strong>遮罩電話：</strong>${c.client_phone_masked || "-"}</div>
+        <div><strong>貸款產品：</strong>${CAT_MAP[c.loan_category]}　<strong>需求金額：</strong>$${c.target_amount.toLocaleString()} 元　<strong>月收入：</strong>$${c.monthly_income.toLocaleString()} 元</div>
+        <div><strong>協作條件：</strong>${NEED_MAP[c.coop_need_type]}（原案主 ${splitPct}% / 協作方 ${100 - splitPct}%）</div>
+        <div><strong>原案主：</strong>${c.owner_name}（${c.owner_agency} / ${c.owner_phone || "未留電話"}）　<strong>協作方：</strong>${c.partner_name ? `${c.partner_name}（${c.partner_agency}）` : "尚未媒合"}</div>
+        <div><strong>信用條件：</strong>${c.credit_score_note || "-"}</div>
+        <div><strong>詳細狀況：</strong>${c.condition_summary}</div>
+      `;
+
+      const canAccept = (c.status === "OPEN" && currentUser && c.owner_user_id !== currentUser.user_id && currentUser.role !== "AUDITOR");
+      document.getElementById("acceptBox").style.display = canAccept ? "block" : "none";
+      document.getElementById("acceptNote").value = "";
+
+      const fileBody = document.getElementById("dtFileBody");
+      fileBody.innerHTML = "";
+      if (data.attachments.length === 0) {
+        fileBody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:#666;">尚未上傳任何客戶資料檔案</td></tr>`;
+      } else {
+        data.attachments.forEach(f => {
+          const dlUrl = `/api/attachment/download?file_id=${f.file_id}&token=${encodeURIComponent(authToken)}`;
+          fileBody.innerHTML += `
+            <tr>
+              <td data-label="文件類型">${DOC_MAP[f.doc_type] || f.doc_type}</td>
+              <td data-label="檔案名稱"><strong>${f.original_filename}</strong></td>
+              <td data-label="大小">${f.file_size_kb} KB</td>
+              <td data-label="備註 / 上傳">${f.remark || "-"}<br><small>${f.uploaded_by} (${f.uploaded_at})</small></td>
+              <td data-label="下載"><a href="${dlUrl}" target="_blank"><button class="secondary small" type="button">下載檔案</button></a></td>
+            </tr>
+          `;
+        });
+      }
+
+      document.getElementById("upStatus").value = c.status === "OPEN" ? "IN_PROGRESS" : c.status;
+      document.getElementById("upApprovedAmt").value = c.target_amount;
+      document.getElementById("upProgressNote").value = "";
+      toggleSettleInputs();
+
+      const logBody = document.getElementById("dtLogBody");
+      logBody.innerHTML = "";
+      data.logs.forEach(l => {
+        logBody.innerHTML += `
+          <tr>
+            <td data-label="時間"><small>${l.created_at}</small></td>
+            <td data-label="狀態變更">${l.old_status ? (STATUS_MAP[l.old_status] + " → ") : ""}${STATUS_MAP[l.new_status] || l.new_status}</td>
+            <td data-label="明細">${l.note}</td>
+            <td data-label="操作人員">${l.operator_name}</td>
+          </tr>
+        `;
+      });
+
+      document.getElementById("detailModal").style.display = "flex";
+    }
+
+    async function acceptCase() {
+      if (!activeCaseDetail) return;
+      const res = await apiFetch("/api/cases/accept", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          case_id: activeCaseDetail.case_id,
+          version: activeCaseDetail.version,
+          note: document.getElementById("acceptNote").value
+        })
+      });
+      const data = await res.json();
+      if (!data.ok) { alert("承接失敗：" + data.error); return; }
+      alert("已成功承接此案件協作！現在可下載附件並更新送件進度。");
+      openCaseDetail(activeCaseDetail.case_id);
+      loadDashboard();
+    }
+
+    async function uploadCaseFile() {
+      if (!activeCaseDetail) return;
+      const fileInput = document.getElementById("upFileInput");
+      if (!fileInput.files || fileInput.files.length === 0) {
+        alert("請先選擇要上傳的檔案");
+        return;
+      }
+      const fd = new FormData();
+      fd.append("case_id", activeCaseDetail.case_id);
+      fd.append("doc_type", document.getElementById("upDocType").value);
+      fd.append("remark", document.getElementById("upRemark").value);
+      fd.append("file", fileInput.files[0]);
+
+      const res = await apiFetch("/api/attachments/upload", {
+        method: "POST",
+        body: fd
+      });
+      const data = await res.json();
+      if (!data.ok) { alert("上傳失敗：" + data.error); return; }
+      fileInput.value = "";
+      document.getElementById("upRemark").value = "";
+      alert("檔案上傳完成！");
+      openCaseDetail(activeCaseDetail.case_id);
+      loadDashboard();
+    }
+
+    function toggleSettleInputs() {
+      const isClosed = document.getElementById("upStatus").value === "CLOSED";
+      document.querySelectorAll(".settle-field").forEach(el => {
+        el.style.display = isClosed ? "" : "none";
+      });
+      if (isClosed) previewCommission();
+    }
+
+    async function previewCommission() {
+      if (!activeCaseDetail) return;
+      const amt = Number(document.getElementById("upApprovedAmt").value || 0);
+      const rate = Number(document.getElementById("upFeeRate").value || 0);
+      const res = await apiFetch("/api/cases/settle_preview", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ case_id: activeCaseDetail.case_id, approved_amount: amt, fee_rate_pct: rate })
+      });
+      const data = await res.json();
+      const box = document.getElementById("settlePreviewBox");
+      if (!data.ok) {
+        box.innerHTML = `<span style="color:var(--danger);">${data.error}</span>`;
+        return;
+      }
+      const d = data.data;
+      box.innerHTML = `
+        <div>• 核貸撥款金額：<strong>$${d.approved_amount.toLocaleString()} 元</strong>（總服務費率 ${d.fee_rate_pct}%）</div>
+        <div>• 總服務費／佣金：<strong>$${d.commission_total.toLocaleString()} 元</strong></div>
+        <div>• 原案主分潤 (${d.owner_ratio_pct}%)：<strong style="color:var(--primary);">$${d.owner_share.toLocaleString()} 元</strong> ｜ 協作同業分潤 (${d.partner_ratio_pct}%)：<strong style="color:var(--success);">$${d.partner_share.toLocaleString()} 元</strong></div>
+      `;
+    }
+
+    async function submitProgressUpdate() {
+      if (!activeCaseDetail) return;
+      const payload = {
+        case_id: activeCaseDetail.case_id,
+        version: activeCaseDetail.version,
+        new_status: document.getElementById("upStatus").value,
+        note: document.getElementById("upProgressNote").value,
+        approved_amount: document.getElementById("upApprovedAmt").value,
+        fee_rate_pct: document.getElementById("upFeeRate").value
+      };
+      const res = await apiFetch("/api/cases/update", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (!data.ok) { alert("更新失敗：" + data.error); return; }
+      alert("案件進度已更新！");
+      openCaseDetail(activeCaseDetail.case_id);
+      loadDashboard();
+    }
+
+    function openPrintSlip() {
+      if (!activeCaseDetail) return;
+      const c = activeCaseDetail;
+      const splitPct = Math.round(c.split_ratio * 100);
+      const makeCopy = (title) => `
+        <div class="slip-box">
+          <div class="slip-head">
+            <span>${cachedSettings ? cachedSettings.platform_name : "金融代辦同業協作單"} — ${title}</span>
+            <span>案號：${c.case_no}</span>
+          </div>
+          <div><strong>客戶代稱：</strong>${c.client_alias}　<strong>貸款產品：</strong>${CAT_MAP[c.loan_category]}　<strong>需求金額：</strong>$${c.target_amount.toLocaleString()} 元</div>
+          <div><strong>協作模式：</strong>${NEED_MAP[c.coop_need_type]}　<strong>分潤約定：</strong>原案主 ${splitPct}% / 協作方 ${100 - splitPct}%</div>
+          <div><strong>原案主單位：</strong>${c.owner_agency}（${c.owner_name}）　<strong>協作單位：</strong>${c.partner_agency || "待填"}（${c.partner_name || "待填"}）</div>
+          <div><strong>客戶狀況備註：</strong>${c.condition_summary}</div>
+          <div style="display:flex; justify-content:space-between; margin-top:16px; padding-top:10px; border-top:1px dashed #666; font-size:13px;">
+            <span>原案主簽章：________________</span>
+            <span>協作同業簽章：________________</span>
+          </div>
+        </div>
+      `;
+      document.getElementById("printArea").innerHTML = makeCopy("第一聯：原案主留存聯") + makeCopy("第二聯：協作同業留存聯");
+      document.getElementById("printModal").style.display = "flex";
+    }
+
+    function exportCSV() {
+      window.location.href = `/api/export/csv?token=${encodeURIComponent(authToken)}`;
+    }
+
+    async function loadSettings() {
+      const res = await apiFetch("/api/settings");
+      const data = await res.json();
+      if (!data.ok) return;
+      const s = data.settings;
+      document.getElementById("setPlatformName").value = s.platform_name;
+      document.getElementById("setSplitRatio").value = Math.round(s.default_split_ratio * 100);
+      document.getElementById("setMaxUploadMb").value = s.max_upload_mb;
+      document.getElementById("setDemoMode").value = String(s.demo_mode);
+      document.getElementById("setDemoMaxCases").value = s.demo_max_cases;
+    }
+
+    async function saveSettings() {
+      const payload = {
+        platform_name: document.getElementById("setPlatformName").value,
+        default_split_ratio: document.getElementById("setSplitRatio").value,
+        max_upload_mb: document.getElementById("setMaxUploadMb").value,
+        demo_mode: document.getElementById("setDemoMode").value,
+        demo_max_cases: document.getElementById("setDemoMaxCases").value
+      };
+      const res = await apiFetch("/api/settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (!data.ok) { alert("儲存失敗：" + data.error); return; }
+      alert("設定已更新！");
+      loadDashboard();
+    }
+
+    async function loadUsers() {
+      const res = await apiFetch("/api/users");
+      const data = await res.json();
+      if (!data.ok) return;
+      const tbody = document.getElementById("userTableBody");
+      tbody.innerHTML = "";
+      const roleMap = { BOSS: "管理主管", AGENT: "同業專員", AUDITOR: "稽核查帳" };
+      data.users.forEach(u => {
+        const activeStr = u.is_active === 1 ? "啟用中" : "已停用";
+        const nextVal = u.is_active === 1 ? 0 : 1;
+        tbody.innerHTML += `
+          <tr>
+            <td data-label="帳號"><strong>${u.username}</strong></td>
+            <td data-label="姓名">${u.display_name}</td>
+            <td data-label="單位">${u.agency_name}</td>
+            <td data-label="電話">${u.phone || "-"}</td>
+            <td data-label="角色">${roleMap[u.role] || u.role}</td>
+            <td data-label="狀態">${activeStr}</td>
+            <td data-label="操作"><button class="secondary small" onclick="toggleUser(${u.user_id}, ${nextVal})">${u.is_active === 1 ? "停用" : "啟用"}</button></td>
+          </tr>
+        `;
+      });
+    }
+
+    async function createUser() {
+      const payload = {
+        username: document.getElementById("newUserLogin").value,
+        display_name: document.getElementById("newUserName").value,
+        agency_name: document.getElementById("newUserAgency").value,
+        phone: document.getElementById("newUserPhone").value,
+        password: document.getElementById("newUserPass").value,
+        role: document.getElementById("newUserRole").value
+      };
+      const res = await apiFetch("/api/users/create", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (!data.ok) { alert("新增失敗：" + data.error); return; }
+      alert("同業帳號已建立！");
+      ["newUserLogin", "newUserName", "newUserAgency", "newUserPhone", "newUserPass"].forEach(id => document.getElementById(id).value = "");
+      loadUsers();
+    }
+
+    async function toggleUser(uid, nextVal) {
+      const res = await apiFetch("/api/users/toggle", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ user_id: uid, is_active: nextVal })
+      });
+      const data = await res.json();
+      if (!data.ok) { alert(data.error); return; }
+      loadUsers();
+    }
+
+    async function loadBackups() {
+      const res = await apiFetch("/api/backups");
+      const data = await res.json();
+      if (!data.ok) return;
+      const tbody = document.getElementById("backupTableBody");
+      tbody.innerHTML = "";
+      data.backups.forEach(b => {
+        tbody.innerHTML += `
+          <tr>
+            <td data-label="檔名"><strong>${b.filename}</strong></td>
+            <td data-label="大小">${b.size_kb} KB</td>
+            <td data-label="建立時間">${b.created_at}</td>
+          </tr>
+        `;
+      });
+    }
+
+    async function runBackup() {
+      const res = await apiFetch("/api/backups/run", { method: "POST" });
+      const data = await res.json();
+      if (!data.ok) { alert("備份失敗：" + data.error); return; }
+      alert("備份建立完成：" + data.backup.filename);
+      loadBackups();
+    }
+
+    async function resetDemo() {
+      if (!confirm("確定要清空所有互助案件、歷程與上傳檔案嗎？")) return;
+      const res = await apiFetch("/api/demo/reset", { method: "POST" });
+      const data = await res.json();
+      if (!data.ok) { alert(data.error); return; }
+      alert("體驗資料已重設！");
+      loadDashboard();
+    }
+
+    function closeModals() {
+      ["newCaseModal", "detailModal", "printModal"].forEach(id => document.getElementById(id).style.display = "none");
+    }
+
+    const firstVisit = !sessionStorage.getItem("coop_visited");
+    if (firstVisit) sessionStorage.setItem("coop_visited", "1");
+    syncVisits(firstVisit);
+    setInterval(() => syncVisits(false), 60 * 1000);
+    checkStatus();
+
+    if (authToken) {
+      loadDashboard();
+    } else {
+      document.getElementById("loginOverlay").style.display = "flex";
+    }
+  </script>
+</body>
+</html>
