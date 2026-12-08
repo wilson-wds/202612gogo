@@ -788,6 +788,149 @@ class CoopService:
                 f.unlink(missing_ok=True)
 
 
+
+    def get_intake_owner(self, intake_username: str = "") -> dict:
+        with self.db.tx() as conn:
+            u = None
+            if intake_username and intake_username.strip():
+                u = conn.execute(
+                    "SELECT user_id, username, display_name, agency_name FROM Users WHERE username = ? AND is_active = 1",
+                    (intake_username.strip(),),
+                ).fetchone()
+            if not u:
+                u = conn.execute(
+                    "SELECT user_id, username, display_name, agency_name FROM Users WHERE username = 'agent01' AND is_active = 1"
+                ).fetchone()
+            if not u:
+                u = conn.execute(
+                    "SELECT user_id, username, display_name, agency_name FROM Users WHERE is_active = 1 ORDER BY user_id ASC LIMIT 1"
+                ).fetchone()
+            if not u:
+                raise AppError("系統尚未設定可用專員帳號")
+            return dict(u)
+
+    @staticmethod
+    def mask_id_value(raw: str) -> str:
+        s = (raw or "").strip().upper()
+        if not s:
+            return ""
+        if len(s) <= 4:
+            return s[0] + "***"
+        return s[:4] + "***" + s[-3:]
+
+    @staticmethod
+    def mask_phone_value(raw: str) -> str:
+        digits = re.sub(r"[^0-9]", "", raw or "")
+        if not digits:
+            return ""
+        if len(digits) <= 6:
+            return digits[:2] + "***"
+        return digits[:4] + "-***-" + digits[-3:]
+
+    def submit_client_intake(self, payload: dict, file_info=None) -> dict:
+        settings = self.get_settings()
+        owner = self.get_intake_owner(payload.get("intake_user", ""))
+
+        raw_name = (payload.get("client_name") or "").strip()
+        raw_phone = (payload.get("client_phone") or "").strip()
+        raw_id = (payload.get("client_id") or "").strip()
+        condition_summary = (payload.get("condition_summary") or "").strip()
+        target_amount = int(float(payload.get("target_amount") or 0))
+
+        if not raw_name or target_amount <= 0:
+            raise AppError("請填寫客戶稱呼與需求金額（須大於 0）")
+
+        masked_id = self.mask_id_value(raw_id)
+        masked_phone = self.mask_phone_value(raw_phone)
+        alias = (payload.get("client_alias") or "").strip() or f"{raw_name}（客戶自助填單）"
+        loan_category = payload.get("loan_category") or "PERSONAL_CREDIT"
+        if loan_category not in ("MORTGAGE", "AUTO_LOAN", "PERSONAL_CREDIT", "BUSINESS_LOAN", "DEBT_CONSOLIDATION", "OTHER"):
+            loan_category = "PERSONAL_CREDIT"
+
+        monthly_income = max(0, int(float(payload.get("monthly_income") or 0)))
+        unsecured_debt = max(0, int(float(payload.get("unsecured_debt") or 0)))
+        asset_note = (payload.get("asset_note") or "").strip()
+        income_proof_type = (payload.get("income_proof_type") or "PAYSLIP_BANK").strip()
+        risk_tag = "HIGH_DBR" if (monthly_income > 0 and (unsecured_debt / monthly_income) >= 18) else "NORMAL"
+
+        summary_text = condition_summary
+        if not summary_text:
+            summary_text = f"客戶於線上表單提交需求 {target_amount:,} 元（月收 {monthly_income:,} 元，無擔保負債 {unsecured_debt:,} 元）"
+
+        case_no = f"IN{datetime.now().strftime('%m%d%H%M%S')}"
+
+        with self.db.tx() as conn:
+            if settings["demo_mode"] == 1:
+                cnt = conn.execute("SELECT COUNT(*) AS c FROM CoopCases").fetchone()["c"]
+                if cnt >= int(settings["demo_max_cases"]):
+                    raise AppError("目前體驗案件已達上限，請稍後再試或聯繫專員")
+
+            cur = conn.execute(
+                """
+                INSERT INTO CoopCases (
+                    case_no, client_alias, client_id_masked, client_phone_masked,
+                    loan_category, target_amount, monthly_income, unsecured_debt,
+                    risk_tag, income_proof_type, asset_note, condition_summary,
+                    coop_need_type, split_ratio, est_fee_rate_pct, follow_up_date,
+                    status, owner_user_id
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'CHANNEL_MATCH', ?, ?, ?, 'OPEN', ?)
+                """,
+                (
+                    case_no,
+                    alias,
+                    masked_id,
+                    masked_phone,
+                    loan_category,
+                    target_amount,
+                    monthly_income,
+                    unsecured_debt,
+                    risk_tag,
+                    income_proof_type,
+                    asset_note,
+                    summary_text,
+                    float(settings["default_split_ratio"]),
+                    float(settings["default_fee_rate_pct"]),
+                    date.today().isoformat(),
+                    owner["user_id"],
+                ),
+            )
+            case_id = cur.lastrowid
+            conn.execute(
+                """
+                INSERT INTO CaseProgressLogs (case_id, action_type, old_status, new_status, note, operator_name)
+                VALUES (?, 'CREATE', NULL, 'OPEN', ?, ?)
+                """,
+                (case_id, f"客戶自助填單進件（歸屬：{owner['display_name']}）", f"{raw_name}（自助填單）"),
+            )
+            self.db.write_audit(conn, "CLIENT_INTAKE", "PUBLIC", "INTAKE_SUBMIT", "CoopCases", str(case_id), {"case_no": case_no, "owner": owner["username"]})
+
+        uploaded_file = None
+        if file_info:
+            fname, fbytes = file_info
+            if len(fbytes) > 0:
+                max_bytes = int(settings["max_upload_mb"]) * 1024 * 1024
+                if len(fbytes) > max_bytes:
+                    raise AppError(f"附件超過上限（最大 {settings['max_upload_mb']} MB）")
+                clean_name = Path(fname).name
+                ext = Path(clean_name).suffix.lower()
+                if ext not in ALLOWED_EXTENSIONS:
+                    raise AppError(f"不支援的附件格式（僅支援：{', '.join(sorted(ALLOWED_EXTENSIONS))}）")
+                stored_name = f"case_{case_id}_{datetime.now().strftime('%Y%m%d%H%M%S')}_{secrets.token_hex(4)}{ext}"
+                (self.upload_dir / stored_name).write_bytes(fbytes)
+                size_kb = round(len(fbytes) / 1024.0, 1)
+                with self.db.tx() as conn:
+                    conn.execute(
+                        """
+                        INSERT INTO CaseAttachments (case_id, doc_type, original_filename, stored_filename, file_size_kb, remark, uploaded_by)
+                        VALUES (?, 'INCOME_PROOF', ?, ?, ?, '客戶自助填單附上', ?)
+                        """,
+                        (case_id, clean_name, stored_name, size_kb, f"{raw_name}（自助填單）"),
+                    )
+                uploaded_file = clean_name
+
+        return {"case_id": case_id, "case_no": case_no, "owner_name": owner["display_name"], "uploaded_file": uploaded_file}
+
+
 def parse_multipart_form(body: bytes, content_type: str) -> tuple:
     match = re.search(r'boundary="?([^";]+)"?', content_type)
     if not match:
@@ -866,6 +1009,12 @@ class CoopHTTPHandler(BaseHTTPRequestHandler):
                 self._send_json({"ok": True, **service.get_visit_stats(increment=inc)})
                 return
 
+            if parsed.path == "/api/intake_info":
+                owner = service.get_intake_owner(qs.get("intake", [""])[0])
+                settings = service.get_settings()
+                self._send_json({"ok": True, "owner": owner, "max_upload_mb": settings["max_upload_mb"], "platform_name": settings["platform_name"]})
+                return
+
             if parsed.path == "/api/status":
                 settings = service.get_settings()
                 self._send_json({"ok": True, "settings": settings, "visit_stats": service.get_visit_stats(increment=False)})
@@ -928,6 +1077,19 @@ class CoopHTTPHandler(BaseHTTPRequestHandler):
     def do_POST(self):
         parsed = urlparse(self.path)
         try:
+            if parsed.path == "/api/intake/submit":
+                ctype = self.headers.get("Content-Type", "")
+                length = int(self.headers.get("Content-Length", 0))
+                raw_body = self.rfile.read(length) if length > 0 else b""
+                if "multipart/form-data" in ctype:
+                    fields, file_info = parse_multipart_form(raw_body, ctype)
+                else:
+                    fields = json.loads(raw_body.decode("utf-8") or "{}")
+                    file_info = None
+                res = service.submit_client_intake(fields, file_info=file_info)
+                self._send_json({"ok": True, "data": res})
+                return
+
             if parsed.path == "/api/login":
                 payload = self._read_json()
                 info = service.login(payload.get("username", ""), payload.get("password", ""))

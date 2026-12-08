@@ -208,9 +208,95 @@
       tbody td[colspan]::before { content: none; }
       tbody td:last-child button { width: 100%; min-height: 40px; }
     }
+  
+    .intake-overlay {
+      display: none; position: fixed; inset: 0;
+      background: linear-gradient(135deg, #0b1c30 0%, #193f6a 100%);
+      z-index: 250; overflow-y: auto; padding: 18px 12px;
+    }
+    .intake-card {
+      background: #fff; max-width: 640px; margin: 12px auto; border-radius: 12px;
+      border-top: 6px solid var(--accent); padding: 24px; box-shadow: 0 14px 36px rgba(0,0,0,0.28);
+    }
+    .smart-box {
+      background: #f0f7ff; border: 1px dashed #6ea8fe; border-radius: 8px;
+      padding: 12px; margin-bottom: 14px;
+    }
+
   </style>
 </head>
 <body>
+
+  <!-- 客戶自助填單畫面（免登入，帶 ?intake=帳號 時顯示） -->
+  <div class="intake-overlay" id="intakeOverlay">
+    <div class="intake-card">
+      <h2 style="margin:0 0 6px; color:var(--primary-dark);">線上貸款需求與基本資料填寫</h2>
+      <div style="font-size:13px; color:var(--muted); margin-bottom:14px;" id="intakeOwnerInfo">正在載入承辦專員資訊...</div>
+      <div class="form-grid">
+        <div class="form-group">
+          <label>您的稱呼 / 姓名 *</label>
+          <input id="inName" placeholder="例：陳先生" />
+        </div>
+        <div class="form-group">
+          <label>聯絡電話（系統自動遮罩保存）</label>
+          <input id="inPhone" placeholder="例：0912-345-678" />
+        </div>
+        <div class="form-group">
+          <label>身分證／統編（系統自動遮罩保存）</label>
+          <input id="inId" placeholder="例：A123456789" />
+        </div>
+        <div class="form-group">
+          <label>需求貸款類別 *</label>
+          <select id="inCategory">
+            <option value="PERSONAL_CREDIT">銀行／專案信貸</option>
+            <option value="MORTGAGE">房屋土地一二胎</option>
+            <option value="AUTO_LOAN">汽車／機車融資</option>
+            <option value="BUSINESS_LOAN">企業週轉／票貼</option>
+            <option value="DEBT_CONSOLIDATION">債務整合／協商</option>
+            <option value="OTHER">其他專案</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>期望需求金額 (元) *</label>
+          <input type="number" id="inAmount" value="500000" />
+        </div>
+        <div class="form-group">
+          <label>每月收入概估 (元)</label>
+          <input type="number" id="inIncome" value="60000" />
+        </div>
+        <div class="form-group">
+          <label>目前無擔保負債總額 (元)</label>
+          <input type="number" id="inDebt" value="0" />
+        </div>
+        <div class="form-group">
+          <label>財力證明型態</label>
+          <select id="inProof">
+            <option value="PAYSLIP_BANK">薪轉存摺＋扣繳憑單</option>
+            <option value="BANK_STATEMENT">活存往來／自營存摺</option>
+            <option value="LABOR_INSURANCE">勞保異動／投保薪資</option>
+            <option value="COLLATERAL_ONLY">擔保品為主（房地/汽機車）</option>
+          </select>
+        </div>
+        <div class="form-group full">
+          <label>名下資產／擔保品說明（選填）</label>
+          <input id="inAsset" placeholder="例：有房屋、汽機車或名下資產可說明" />
+        </div>
+        <div class="form-group full">
+          <label>資金用途與目前狀況說明</label>
+          <textarea id="inSummary" placeholder="請簡述資金用途、急迫性或希望了解的方案..."></textarea>
+        </div>
+        <div class="form-group full">
+          <label>上傳相關資料附件（選填，PDF／照片／存摺截圖）</label>
+          <input type="file" id="inFile" />
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button type="button" onclick="submitIntakeForm()" style="width:100%; padding:11px; font-size:15px;">送出資料給承辦專員</button>
+      </div>
+      <div id="intakeSuccessBox" class="preview-box" style="display:none; background:#e3f9e5; border-color:#82c98a; color:#125c2c;"></div>
+    </div>
+  </div>
+
   <div class="login-overlay" id="loginOverlay">
     <div class="login-card">
       <h2 style="margin:0 0 6px; color:var(--primary-dark);">金融代辦同業互助協作登入</h2>
@@ -299,6 +385,7 @@
           <option value="REJECTED">婉拒／退件</option>
         </select>
         <button type="button" class="secondary" onclick="exportCSV()">匯出 CSV 清冊</button>
+        <button type="button" class="secondary write-only" onclick="copyClientIntakeLink()">複製客戶填單連結</button>
         <button type="button" class="write-only" onclick="openNewCaseModal()">+ 發布互助案件</button>
       </div>
 
@@ -410,6 +497,17 @@
   <div class="modal-backdrop" id="newCaseModal">
     <div class="modal">
       <h2>發布同業互助案件</h2>
+
+      <div class="smart-box">
+        <div style="font-size:13px; font-weight:bold; color:var(--primary-dark); margin-bottom:6px;">
+          LINE 對話文字一鍵智慧解析（把客戶在 LINE 回傳的文字整段貼上）
+        </div>
+        <textarea id="lineSmartText" style="min-height:64px; width:100%;" placeholder="例：&#10;稱呼：陳先生&#10;電話：0912345678&#10;需求金額：60萬&#10;月收：55000&#10;負債：信貸25萬&#10;狀況：想整合卡循並多拿週轉金，自營商有薪轉/存摺"></textarea>
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px; gap:8px; flex-wrap:wrap;">
+          <small style="color:var(--muted);">自動辨識「萬／元」金額、月收、負債、遮罩電話與狀況摘要</small>
+          <button type="button" class="gold small" onclick="parseLineSmartText()">一鍵解析填入下方欄位</button>
+        </div>
+      </div>
       <div class="form-grid">
         <div class="form-group"><label>客戶代稱（建議去識別化）*</label><input id="ncAlias" placeholder="例：台中陳先生（自營商）" /></div>
         <div class="form-group">
@@ -1226,17 +1324,172 @@
       ["calcModal", "newCaseModal", "detailModal", "printModal"].forEach(id => document.getElementById(id).style.display = "none");
     }
 
-    const firstVisit = !sessionStorage.getItem("coop_visited");
-    if (firstVisit) sessionStorage.setItem("coop_visited", "1");
-    syncVisits(firstVisit);
-    setInterval(() => syncVisits(false), 60 * 1000);
-    checkStatus();
 
-    if (authToken) {
-      loadDashboard();
-    } else {
-      document.getElementById("loginOverlay").style.display = "flex";
+    function parseAmountTokens(text) {
+      // Match patterns like 120萬, 60.5萬, 500,000元, 500000
+      const wanMatch = text.match(/(?:需求|額度|金額|貸款|週轉|整合)?[:：\s]*([0-9]+(?:\.[0-9]+)?)\s*萬/);
+      if (wanMatch) {
+        return Math.round(parseFloat(wanMatch[1]) * 10000);
+      }
+      const rawMatch = text.match(/(?:需求|額度|金額|貸款|週轉|整合)?[:：\s]*([0-9]{4,9})\s*元?/);
+      if (rawMatch) {
+        return parseInt(rawMatch[1], 10);
+      }
+      return 0;
     }
+
+    function parseLineSmartText() {
+      const raw = (document.getElementById("lineSmartText").value || "").trim();
+      if (!raw) {
+        alert("請先貼上客戶在 LINE 回傳的文字內容");
+        return;
+      }
+
+      const nameMatch = raw.match(/(?:姓名|稱呼|名字|先生|小姐)[:：\s]*([^\n\r,，/]+)/);
+      if (nameMatch) {
+        document.getElementById("ncAlias").value = nameMatch[1].trim();
+      } else {
+        const firstLine = raw.split(/\r?\n/)[0].trim();
+        if (firstLine && firstLine.length <= 20) {
+          document.getElementById("ncAlias").value = firstLine;
+        }
+      }
+
+      const phoneMatch = raw.match(/(?:電話|手機|聯絡|tel)[:：\s]*([0-9\-\s]{8,14})/i) || raw.match(/(09[0-9]{8}|0[2-8][0-9]{7,8})/);
+      if (phoneMatch) {
+        const digits = phoneMatch[1].replace(/[^0-9]/g, "");
+        document.getElementById("ncPhoneMask").value = digits.length >= 9 ? `${digits.slice(0,4)}-***-${digits.slice(-3)}` : digits;
+      }
+
+      const idMatch = raw.match(/[A-Za-z][1289][0-9]{8}/);
+      if (idMatch) {
+        const s = idMatch[0].toUpperCase();
+        document.getElementById("ncIdMask").value = `${s.slice(0,4)}***${s.slice(-3)}`;
+      }
+
+      const amt = parseAmountTokens(raw);
+      if (amt > 0) document.getElementById("ncAmount").value = amt;
+
+      const incLine = raw.match(/(?:月收|月收入|薪水|薪資|收入)[:：\s]*([0-9]+(?:\.[0-9]+)?\s*萬?|[0-9,]+)/);
+      if (incLine) {
+        let v = incLine[1].replace(/,/g, "");
+        if (v.includes("萬")) v = Math.round(parseFloat(v) * 10000);
+        else v = parseInt(v, 10);
+        if (v > 0) document.getElementById("ncIncome").value = v;
+      }
+
+      const debtLine = raw.match(/(?:負債|信貸|卡循|債務)[:：\s]*([0-9]+(?:\.[0-9]+)?\s*萬?|[0-9,]+)/);
+      if (debtLine) {
+        let d = debtLine[1].replace(/,/g, "");
+        if (d.includes("萬")) d = Math.round(parseFloat(d) * 10000);
+        else d = parseInt(d, 10);
+        if (d >= 0) document.getElementById("ncDebt").value = d;
+      }
+
+      if (/房|屋|地|二胎|一胎/.test(raw)) document.getElementById("ncCategory").value = "MORTGAGE";
+      else if (/車|汽|機車|行照/.test(raw)) document.getElementById("ncCategory").value = "AUTO_LOAN";
+      else if (/整合|協商|卡循/.test(raw)) document.getElementById("ncCategory").value = "DEBT_CONSOLIDATION";
+      else if (/公司|企業|自營|票貼|週轉/.test(raw)) document.getElementById("ncCategory").value = "BUSINESS_LOAN";
+
+      if (/負債比|DBR|多查|聯徵/.test(raw)) document.getElementById("ncRiskTag").value = "HIGH_DBR";
+      else if (/小白|空白|領現/.test(raw)) document.getElementById("ncRiskTag").value = "THIN_FILE";
+      else if (/遲繳|協商/.test(raw)) document.getElementById("ncRiskTag").value = "ALERT";
+
+      document.getElementById("ncSummary").value = raw;
+      alert("已自動解析並填入欄位，請確認後按「確認發布案件」！");
+    }
+
+    function copyClientIntakeLink() {
+      const uname = (currentUser && currentUser.username) ? currentUser.username : "agent01";
+      const url = `${window.location.origin}${window.location.pathname}?intake=${encodeURIComponent(uname)}`;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(() => {
+          alert("已複製客戶專屬自助填單連結（免登入，可貼給客戶填寫）：\n" + url);
+        }).catch(() => {
+          prompt("請複製以下客戶自助填單連結：", url);
+        });
+      } else {
+        prompt("請複製以下客戶自助填單連結：", url);
+      }
+    }
+
+    async function initClientIntakeIfNeeded() {
+      const params = new URLSearchParams(window.location.search);
+      const intakeUser = params.get("intake");
+      if (!intakeUser) return false;
+
+      document.getElementById("loginOverlay").style.display = "none";
+      document.getElementById("intakeOverlay").style.display = "block";
+      try {
+        const res = await fetch(`/api/intake_info?intake=${encodeURIComponent(intakeUser)}`);
+        const data = await res.json();
+        if (data.ok && data.owner) {
+          document.getElementById("intakeOwnerInfo").textContent =
+            `承辦單位：${data.owner.agency_name}｜承辦專員：${data.owner.display_name}（資料送出後自動遮罩敏感證號與電話）`;
+        }
+      } catch (e) {
+        document.getElementById("intakeOwnerInfo").textContent = "請填寫下方資料，送出後將由專員為您評估規劃。";
+      }
+      return true;
+    }
+
+    async function submitIntakeForm() {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const intakeUser = params.get("intake") || "agent01";
+        const nameVal = document.getElementById("inName").value.trim();
+        const amtVal = document.getElementById("inAmount").value;
+        if (!nameVal || !amtVal || Number(amtVal) <= 0) {
+          alert("請填寫您的稱呼與期望需求金額");
+          return;
+        }
+        const fd = new FormData();
+        fd.append("intake_user", intakeUser);
+        fd.append("client_name", nameVal);
+        fd.append("client_phone", document.getElementById("inPhone").value.trim());
+        fd.append("client_id", document.getElementById("inId").value.trim());
+        fd.append("loan_category", document.getElementById("inCategory").value);
+        fd.append("target_amount", amtVal);
+        fd.append("monthly_income", document.getElementById("inIncome").value || 0);
+        fd.append("unsecured_debt", document.getElementById("inDebt").value || 0);
+        fd.append("income_proof_type", document.getElementById("inProof").value);
+        fd.append("asset_note", document.getElementById("inAsset").value.trim());
+        fd.append("condition_summary", document.getElementById("inSummary").value.trim());
+
+        const finput = document.getElementById("inFile");
+        if (finput.files && finput.files.length > 0) {
+          fd.append("file", finput.files[0]);
+        }
+
+        const res = await fetch("/api/intake/submit", { method: "POST", body: fd });
+        const data = await res.json();
+        if (!data.ok) {
+          alert("送出失敗：" + (data.error || "請稍後再試"));
+          return;
+        }
+        const box = document.getElementById("intakeSuccessBox");
+        box.style.display = "block";
+        box.innerHTML = `<strong>資料已成功送出！</strong><br>案件編號：<strong>${data.data.case_no}</strong>｜承辦專員：${data.data.owner_name}${data.data.uploaded_file ? `｜已附檔：${data.data.uploaded_file}` : ""}`;
+        alert("資料已送出，專員將盡快與您聯繫評估！");
+      } catch (err) {
+        alert("送出發生錯誤：" + err.message);
+      }
+    }
+
+    (async () => {
+      const isIntake = await initClientIntakeIfNeeded();
+      if (isIntake) return;
+      const firstVisit = !sessionStorage.getItem("coop_visited");
+      if (firstVisit) sessionStorage.setItem("coop_visited", "1");
+      syncVisits(firstVisit);
+      setInterval(() => syncVisits(false), 60 * 1000);
+      checkStatus();
+      if (authToken) {
+        loadDashboard();
+      } else {
+        document.getElementById("loginOverlay").style.display = "flex";
+      }
+    })();
   </script>
 </body>
 </html>
