@@ -648,7 +648,7 @@ class CoopService:
         writer.writerow(headers)
         for r in rows:
             writer.writerow([r[h] if r[h] is not None else "" for h in headers])
-        return ("﻿" + out.getvalue()).encode("utf-8")
+        return ("\ufeff" + out.getvalue()).encode("utf-8")
 
     def create_backup(self, operator_name: str) -> dict:
         stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -692,20 +692,17 @@ def parse_multipart_form(body: bytes, content_type: str) -> tuple:
     file_info = None
 
     for part in parts:
-        part = part.strip(b"
-")
+        part = part.strip(b" \r\n")
         if not part or part == b"--":
             continue
-        if b"
-
-" not in part:
+        sep = b"\r\n\r\n" if b"\r\n\r\n" in part else b"\n\n"
+        if sep not in part:
             continue
-        raw_headers, content = part.split(b"
-
-", 1)
-        if content.endswith(b"
-"):
+        raw_headers, content = part.split(sep, 1)
+        if content.endswith(b"\r\n"):
             content = content[:-2]
+        elif content.endswith(b"\n"):
+            content = content[:-1]
         header_text = raw_headers.decode("utf-8", errors="replace")
         disp_match = re.search(r'name="([^"]+)"', header_text)
         if not disp_match:
