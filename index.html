@@ -312,7 +312,7 @@
         </div>
       </div>
       <div style="margin-top:16px;">
-        <button onclick="doLogin()" style="width:100%; padding:11px; font-size:15px;">登入協作平台</button>
+        <button type="button" id="btnLoginSubmit" onclick="doLogin()" style="width:100%; padding:11px; font-size:15px;">登入協作平台</button>
       </div>
       <div class="quick-demo-btns">
         <button type="button" class="secondary" onclick="fillDemoLogin('admin','1234')">一鍵帶入主管 (admin)</button>
@@ -819,14 +819,19 @@
     }
 
     async function doLogin() {
+      const btn = document.getElementById("btnLoginSubmit");
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 12000);
       try {
         const username = document.getElementById("loginUsername").value.trim();
         const password = document.getElementById("loginPassword").value;
+        if (btn) { btn.disabled = true; btn.textContent = "登入連線中..."; }
         document.getElementById("statusBanner").textContent = "正在驗證帳號並連線伺服器...";
         const res = await fetch("/api/login", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ username, password })
+          body: JSON.stringify({ username, password }),
+          signal: ctrl.signal
         });
         const rawText = await res.text();
         let data = null;
@@ -846,8 +851,12 @@
         document.getElementById("loginOverlay").style.display = "none";
         await loadDashboard();
       } catch (err) {
-        document.getElementById("statusBanner").textContent = "連線異常：" + err.message;
-        alert("登入連線失敗：" + err.message);
+        const msg = err.name === "AbortError" ? "伺服器回應逾時（12秒），請稍後再試或檢查 Render 實例狀態" : err.message;
+        document.getElementById("statusBanner").textContent = "連線異常：" + msg;
+        alert("登入連線失敗：" + msg);
+      } finally {
+        clearTimeout(timer);
+        if (btn) { btn.disabled = false; btn.textContent = "登入協作平台"; }
       }
     }
 

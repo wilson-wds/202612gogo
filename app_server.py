@@ -44,7 +44,7 @@ class AppError(Exception):
 def hash_password(raw: str, salt: str = "") -> str:
     if not salt:
         salt = secrets.token_hex(8)
-    digest = hashlib.pbkdf2_hmac("sha256", raw.encode("utf-8"), salt.encode("utf-8"), 120000).hex()
+    digest = hashlib.pbkdf2_hmac("sha256", raw.encode("utf-8"), salt.encode("utf-8"), 35000).hex()
     return f"{salt}${digest}"
 
 
@@ -65,11 +65,10 @@ class CoopDatabase:
     @contextmanager
     def tx(self):
         with self._lock:
-            conn = sqlite3.connect(str(self.db_path), timeout=15)
+            conn = sqlite3.connect(str(self.db_path), timeout=8)
             conn.row_factory = sqlite3.Row
             conn.execute("PRAGMA foreign_keys = ON;")
-            conn.execute("PRAGMA journal_mode = WAL;")
-            conn.execute("PRAGMA synchronous = NORMAL;")
+            conn.execute("PRAGMA busy_timeout = 5000;")
             try:
                 yield conn
                 conn.commit()
@@ -82,6 +81,8 @@ class CoopDatabase:
     def _init_db(self):
         sql = self.schema_path.read_text(encoding="utf-8")
         with self.tx() as conn:
+            conn.execute("PRAGMA journal_mode = WAL;")
+            conn.execute("PRAGMA synchronous = NORMAL;")
             conn.executescript(sql)
 
             # Ensure new columns exist if upgrading an older database file
